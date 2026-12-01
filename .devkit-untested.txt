@@ -70,6 +70,7 @@ scripts/run-tests.py::rerun_in_tree_venv
 scripts/run-tests.py::run_desktop
 scripts/run-tests.py::run_pytest
 scripts/run-tests.py::run_vitest
+scripts/run-tests.py::scope_note
 scripts/run-tests.py::sdk_listed
 scripts/run-tests.py::tests_for
 scripts/run-tests.py::vitest_related

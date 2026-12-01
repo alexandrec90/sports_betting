@@ -132,6 +132,8 @@ def test_explicit_paths_lint_the_committed_branch_diff(monkeypatch, tmp_path):
     assert "sports_betting/example.py" in commands["ruff"]
     assert "sports_betting/example.py" in commands["mypy"]
     assert commands["actionlint"][-1] == ".github/workflows/ci.yml"
+    # a109e2da: through the pinned pre-commit hook, never a PATH binary a tree may lack.
+    assert commands["actionlint"][:-1] == lint_all.ACTIONLINT_CMD
     assert commands["dotenv-linter"][-1] == ".env.example"
     assert all("README.md" not in command for command in commands.values())
 

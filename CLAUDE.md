@@ -34,14 +34,11 @@ authority; this file does not repeat it.
 
 ### VS Code tasks
 
-- Use `"type": "process"` so VS Code monitors the process directly — that is what
-  makes the spinner stop and the exit-code icon appear reliably.
-- Set `"close": false` in `presentation` so the terminal stays open for review.
-- **Wrap with `notify-wrap.py`** for the completion toast; never call `notify.py`
-  from inside a script. Notifications are a task-layer concern only.
-- Label convention: `"Domain: Title Case Action"`, and **every task carries a
-  `detail`** — that is the second line in the quick-pick, and the only place a
-  one-click action can state its cost or blast radius.
+This checkout has no `.vscode/tasks.json`. Every task is defined once in the devkit
+workspace file and dispatched through devkit, so a task added here would appear once
+per worktree. What this project owes that dispatcher is the CLI contract: keep
+`scripts/run-tests.py`, `scripts/lint-all.py` and `scripts/sync-codex-context.py` at
+those paths.
 
 ### Failure artifacts (fix from a file, not from the terminal)
 

@@ -61,6 +61,8 @@ NO_FIX_SCOPE = ["scripts/hooks", "scripts/sync-devkit.py", "scripts/task_branch.
 # grouping is the file's entire documentation value. Per the lint policy in
 # `.claude/rules/engineering.md`: a rule that fires on what a formatter would decide
 # is misconfigured, so turn it off rather than train everyone to read past it.
+# The `actionlint` hook `.pre-commit-config.yaml` pins, over the files that follow.
+ACTIONLINT_CMD = [sys.executable, "-m", "pre_commit", "run", "actionlint", "--files"]
 DOTENV_CMD = [
     "dotenv-linter",
     "check",
@@ -305,15 +307,17 @@ def main(argv: list[str] | None = None) -> int:
     if targets or not narrowed:
         sections += python_sections(scope, targets)
 
-    # `.claude/hooks/session-start.sh` installs both of these into every session, so
-    # a provisioned checkout has them. They are real executables rather than `-m`
-    # modules, so run_tool's FileNotFoundError branch is what degrades a missing one
-    # to a terminal note instead of an unfixable artifact entry.
+    # actionlint through its pinned pre-commit hook, which builds the binary itself: a
+    # bare `actionlint` was on PATH only where someone had installed it, and a tree
+    # without one printed "actionlint: not installed — skipped" over a changed workflow
+    # (a109e2da). pre-commit is a dev dependency, so every provisioned `.venv` has it.
+    # dotenv-linter is a real executable `.claude/hooks/session-start.sh` installs, so
+    # run_tool's FileNotFoundError branch degrades a missing one to a terminal note.
     if workflows:
         sections += run_tool(
             "actionlint",
-            ["actionlint", *workflows],
-            f"actionlint {' '.join(workflows)}",
+            ACTIONLINT_CMD + workflows,
+            " ".join(ACTIONLINT_CMD + workflows),
         )
     if envs:
         sections += run_tool("dotenv-linter", [*DOTENV_CMD, *envs], " ".join([*DOTENV_CMD, *envs]))

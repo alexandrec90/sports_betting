@@ -38,6 +38,15 @@ repos:
         args: [--fix]
       - id: ruff-format
 
+  # The workflow linter. pre-commit builds the tool itself from the pinned rev, so a
+  # workstation that never ran the CI installer still checks its workflows: a tree with
+  # no `actionlint` on PATH skipped them in `scripts/lint-all.py` (a109e2da), which now
+  # runs this hook over the workflow files it is given.
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.12
+    hooks:
+      - id: actionlint
+
   # --- hygiene ----------------------------------------------------------------
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0

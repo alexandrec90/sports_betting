@@ -1,7 +1,9 @@
 import json
+import stat
 from datetime import UTC, datetime, timedelta
 
 from sports_betting.health import (
+    ARTIFACT_MODE,
     COUNTING_VERSION,
     IDLE_RUN_THRESHOLD,
     STALE_INTERVAL_FACTOR,
@@ -282,6 +284,19 @@ def test_artifact_is_valid_json_after_every_record(tmp_path):
 
     assert payload["jobs"]["collector"]["last_added"] == 3
     assert "written_at" in payload
+
+
+def test_artifact_is_readable_by_group_and_others(tmp_path):
+    # Regression: the temp file kept NamedTemporaryFile's 0o600, so on a Linux daemon the
+    # host could not read what the container's uid 10001 wrote through the bind mount.
+    path = tmp_path / "health.json"
+    store = HealthStore(path)
+
+    store.record("collector", JobOutcome("ok", fetched=1, added=1))
+
+    mode = stat.S_IMODE(path.stat().st_mode)
+    assert mode & 0o044 == 0o044, oct(mode)
+    assert ARTIFACT_MODE == 0o644
 
 
 def test_traceback_is_captured_when_an_exception_is_supplied(tmp_path):

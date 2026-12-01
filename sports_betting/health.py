@@ -54,6 +54,10 @@ IDLE_RUN_THRESHOLD = 3
 #: 3: a run its daily budget stopped before the first request no longer counts either.
 COUNTING_VERSION = 3
 
+#: The artifact's permissions: readable by everyone, as an ordinary log file is. A reader on
+#: the host side of a bind mount is not the container's uid 10001 that wrote it.
+ARTIFACT_MODE = 0o644
+
 
 def _blank(job: str) -> dict[str, Any]:
     return {
@@ -248,6 +252,10 @@ class HealthStore:
             ) as handle:
                 handle.write(payload)
                 temporary = handle.name
+            # NamedTemporaryFile creates 0o600. In the container (uid 10001) writing to a bind
+            # mount, that leaves the host's reader -- `sports-betting health`, a runner, a
+            # person -- unable to open the artifact on a Linux daemon.
+            os.chmod(temporary, ARTIFACT_MODE)
             os.replace(temporary, self.path)
         except OSError:
             # Deliberately swallowed: collection must survive an unwritable logs directory.

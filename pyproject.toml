@@ -86,12 +86,6 @@ warn_redundant_casts = true
 exclude = '^scripts/(hooks/|sync-harness\.py)'
 
 [[tool.mypy.overrides]]
-# Optional at runtime: `notify.py` guards the import and no-ops without it, so the
-# toast dependency is deliberately not installed.
-module = ["win11toast"]
-ignore_missing_imports = true
-
-[[tool.mypy.overrides]]
 # PyArrow ships no PEP 561 marker or public stubs. Archive behavior is covered by
 # round-trip Parquet tests, including verification and idempotence.
 module = ["pyarrow", "pyarrow.*"]

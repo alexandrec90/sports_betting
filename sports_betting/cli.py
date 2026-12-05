@@ -273,7 +273,7 @@ def _overlay_serve(args: argparse.Namespace) -> int:
         lines=lines,
         min_edge=args.min_edge,
         coverage=CoverageTracker(COVERAGE_PATH),
-        status=lambda: build_status(sources, lines()),
+        status=lambda: build_status(sources, lines.latest()),
     )
     count = len(lines())
     sys.stdout.write(

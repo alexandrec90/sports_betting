@@ -733,6 +733,37 @@ def test_cached_lines_reload_only_after_the_ttl():
     assert len(calls) == 3
 
 
+def test_cached_lines_latest_never_waits_and_reloads_once_in_the_background():
+    started, release, done = threading.Event(), threading.Event(), threading.Event()
+    calls = []
+
+    def load():
+        calls.append(1)
+        started.set()
+        assert release.wait(5), "the test never released the load"
+        done.set()
+        return ["line"]
+
+    cached = CachedLines(load, ttl_seconds=3600)
+    assert cached.latest() == []
+    assert started.wait(5)
+    assert cached.latest() == []  # mid-load: no wait, and no second reload
+    release.set()
+    assert done.wait(5)
+    with cached._lock:  # the background thread stores the lines under this lock
+        pass
+    assert cached.latest() == ["line"]
+    assert len(calls) == 1
+
+
+def test_cached_lines_latest_on_a_fresh_copy_starts_no_reload():
+    calls = []
+    cached = CachedLines(lambda: calls.append(1) or ["line"], ttl_seconds=3600)
+    assert cached() == ["line"]
+    assert cached.latest() == ["line"]
+    assert len(calls) == 1
+
+
 def test_cli_overlay_serve_validates_min_edge(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(cli, "REPORT_PATH", tmp_path / "report.json")
     assert cli.main(["overlay-serve", "--min-edge", "1.5"]) == 1

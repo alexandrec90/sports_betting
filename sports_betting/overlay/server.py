@@ -44,22 +44,44 @@ PAGE_POLICY = (
 
 
 class CachedLines:
-    """Re-read the archive at most once a minute; a page load fires several requests."""
+    """Re-read the archive at most once a minute; a page load fires several requests.
+
+    Calling it waits for a stale copy to reload, which `/evaluate` needs. The dashboard
+    reads `latest()` instead, which never waits: a dashboard request hands over what the
+    last load wrote (`.claude/rules/dashboards.md`) and leaves the reload to a thread.
+    """
 
     def __init__(self, load: Callable[[], list[FairLine]], ttl_seconds: float = LINES_TTL_SECONDS):
         self._load = load
         self._ttl = ttl_seconds
         self._lock = threading.Lock()
+        self._reloading = threading.Lock()
         self._lines: list[FairLine] = []
         self._loaded_at: float | None = None
 
+    def _stale(self) -> bool:
+        loaded_at = self._loaded_at
+        return loaded_at is None or time.monotonic() - loaded_at >= self._ttl
+
     def __call__(self) -> list[FairLine]:
         with self._lock:
-            now = time.monotonic()
-            if self._loaded_at is None or now - self._loaded_at >= self._ttl:
+            if self._stale():
                 self._lines = self._load()
-                self._loaded_at = now
+                self._loaded_at = time.monotonic()
             return self._lines
+
+    def latest(self) -> list[FairLine]:
+        """The lines last loaded, without waiting. A stale copy starts one reload in a
+        background thread, unless one is already running."""
+        if self._stale() and self._reloading.acquire(blocking=False):
+            threading.Thread(target=self._reload_in_background, daemon=True).start()
+        return self._lines
+
+    def _reload_in_background(self) -> None:
+        try:
+            self()
+        finally:
+            self._reloading.release()
 
 
 def _jsonable(value: Any) -> Any:

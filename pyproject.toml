@@ -76,6 +76,8 @@ pythonpath = ["scripts/pytest-plugins"]
 markers = [
   "local: needs this workstation itself (its logins, its live data); run by scripts/e2e.py only",
   "ci_e2e: end to end on a hosted runner (Docker, the sibling data-lake checkout); run by scripts/e2e.py --ci in the PR Gate's E2E job",
+  "dashboard_e2e: the operator dashboard served over real HTTP (.claude/rules/dashboards.md)",
+  "dashboard_perf: every dashboard request answers within [dashboard] budget_ms while the worker is still loading",
 ]
 
 [tool.mypy]

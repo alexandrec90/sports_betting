@@ -64,3 +64,8 @@ e2e = "ci"
 # sportsbook account. A PR touching one is to wait for its CI gate and then merge itself.
 # Nothing enforces this until devkit #809 is released and adopted here.
 guarded = ["extensions/"]
+
+# devkit serves this project's dashboard, so its suite keeps dashboard_e2e and
+# dashboard_perf tests: .claude/rules/dashboards.md.
+[dashboard]
+enabled = true

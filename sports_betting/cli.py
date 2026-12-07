@@ -23,6 +23,8 @@ from sports_betting.historical import (
     BulkImportSummary,
     HistoricalImporters,
 )
+from sports_betting.models import evaluate, load_games, select_models, summary_lines, write_scores
+from sports_betting.models.evaluate import DEFAULT_WARMUP_DAYS
 from sports_betting.overlay.coverage import DEFAULT_PATH as COVERAGE_PATH
 from sports_betting.overlay.coverage import CoverageTracker, coverage_lines, summarize
 from sports_betting.overlay.coverage import load as load_coverage
@@ -93,6 +95,16 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers.add_parser(
         "archive-recatalog", help="rewrite _catalog manifests into the shared lake shape"
     )
+    models = subparsers.add_parser(
+        "evaluate-models", help="score every prediction model walk-forward on archived results"
+    )
+    models.add_argument(
+        "--model", action="append", help="limit to this model (repeatable; default: all)"
+    )
+    models.add_argument(
+        "--competition", help="limit to competitions starting with this, e.g. soccer:E0"
+    )
+    models.add_argument("--warmup-days", type=int, default=DEFAULT_WARMUP_DAYS)
     return parser
 
 
@@ -332,6 +344,20 @@ def _archive_mirror(args: argparse.Namespace, report_path: Path) -> int:
     return 0 if payload["ok"] else 1
 
 
+def _evaluate_models(args: argparse.Namespace, _report_path: Path) -> int:
+    """Replay archived results through every selected model; the scores go to the artifact."""
+    settings = get_settings()
+    specs = select_models(args.model)
+    games = load_games(settings.archive_root)
+    if args.competition:
+        games = [game for game in games if game.competition.startswith(args.competition)]
+    payload = evaluate(games, specs, warmup_days=args.warmup_days)
+    write_scores(payload, settings.model_scores_file)
+    sys.stdout.write("\n".join(summary_lines(payload)) + "\n")
+    sys.stdout.write(f"artifact: {settings.model_scores_file}\n")
+    return 0
+
+
 def _health(args: argparse.Namespace, _report_path: Path) -> int:
     settings = get_settings()
     store = HealthStore(settings.scheduler_health_file)
@@ -423,6 +449,7 @@ _COMMANDS: dict[str, Callable[[argparse.Namespace, Path], int]] = {
     "archive-sync": _archive_mirror,
     "archive-restore": _archive_mirror,
     "health": _health,
+    "evaluate-models": _evaluate_models,
     "collect": _collect,
     "bulk-import": _bulk,
     "statsbomb-list": _bulk,

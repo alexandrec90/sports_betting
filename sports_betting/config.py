@@ -92,6 +92,8 @@ class Settings(BaseSettings):
     collection_interval_hours: int = Field(default=6, ge=6)
     scheduler_health_file: Path = Path("logs/scheduler-health.json")
     provider_quota_file: Path = Path("logs/provider-quotas.json")
+    # Written by `evaluate-models`, read by the dashboard's model comparison.
+    model_scores_file: Path = Path("logs/model-scores.json")
     bulk_request_interval_seconds: float = Field(default=1, ge=1)
     bulk_max_download_bytes: int = Field(default=2_000_000_000, ge=1_000_000)
     bulk_refresh_enabled: bool = False

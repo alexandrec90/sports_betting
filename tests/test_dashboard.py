@@ -25,7 +25,6 @@ from sports_betting.dashboard.status import (
     fair_line_section,
     health_section,
     job_rows,
-    model_section,
     quota_rows,
     quota_section,
 )
@@ -47,7 +46,6 @@ def sources(tmp_path: Path) -> StatusSources:
         archive_root=tmp_path / "archive",
         odds_monthly_budget=450,
         api_sports_daily_budget=90,
-        model_scores_file=tmp_path / "scores.json",
     )
 
 
@@ -255,53 +253,11 @@ def test_dataset_section_lists_good_manifests_and_names_bad_ones(tmp_path):
     assert section["unreadable"] == ["broken.json", "shapeless.json"]
 
 
-def test_model_section_says_nothing_is_scored_without_an_artifact(tmp_path):
-    section = model_section(tmp_path / "missing.json")
-    assert (section["present"], section["error"], section["overall"]) == (False, None, [])
-
-
-@pytest.mark.parametrize("text", ["{not json", "[]", '{"overall": 3, "competitions": []}'])
-def test_model_section_names_an_unreadable_or_foreign_artifact(tmp_path, text):
-    path = tmp_path / "scores.json"
-    path.write_text(text, encoding="utf-8")
-    section = model_section(path)
-    assert section["present"] is False and section["error"]
-
-
-def test_model_section_passes_scores_through_without_the_season_detail(tmp_path):
-    path = tmp_path / "scores.json"
-    competition = {
-        "competition": "soccer:E0",
-        "games": 380,
-        "common": 300,
-        "first": "a",
-        "last": "b",
-        "models": [{"model": "elo", "games": 300, "log_loss": 0.98}],
-        "seasons": [{"season": "2024-25", "models": {"elo": 0.97}}],
-    }
-    overall = [{"model": "elo", "games": 300, "log_loss": 0.98, "wins": 1}]
-    path.write_text(
-        json.dumps(
-            {
-                "generated_at": NOW.isoformat(),
-                "warmup_days": 365,
-                "overall": [*overall, "junk"],
-                "competitions": [competition, 7],
-            }
-        ),
-        encoding="utf-8",
-    )
-    section = model_section(path)
-    assert section["present"] is True and section["overall"] == overall
-    assert section["competitions"] == [{k: v for k, v in competition.items() if k != "seasons"}]
-
-
 def test_build_status_never_raises_on_an_empty_checkout(tmp_path):
     payload = build_status(sources(tmp_path), [], now=NOW)
     assert payload["generated_at"] == NOW.isoformat()
     assert payload["health"]["readable"] is False
     assert payload["datasets"]["present"] is False
-    assert payload["models"]["present"] is False
     json.dumps(payload)  # the server sends it as-is
 
 
@@ -316,7 +272,6 @@ def test_status_sources_take_budgets_and_paths_from_settings(tmp_path):
     where = StatusSources.from_settings(settings, coverage_file=tmp_path / "c.json")
     assert (where.odds_monthly_budget, where.api_sports_daily_budget) == (300, 50)
     assert where.archive_root == tmp_path and where.coverage_file == tmp_path / "c.json"
-    assert where.model_scores_file == settings.model_scores_file
     assert "secret-key" not in repr(where)
 
 

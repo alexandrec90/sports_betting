@@ -94,7 +94,9 @@ def test_margin_free_removes_the_overround():
     assert home > draw > away
 
 
-@pytest.mark.parametrize("prices", [["2.0", None, "4.0"], ["2.0", "1.0", "4.0"], ["x", 2, 3], [2, 3]])
+@pytest.mark.parametrize(
+    "prices", [["2.0", None, "4.0"], ["2.0", "1.0", "4.0"], ["x", 2, 3], [2, 3]]
+)
 def test_margin_free_refuses_an_unusable_line(prices):
     assert margin_free(prices) is None
 
@@ -133,7 +135,11 @@ FOOTBALL_ROW = {
 def test_game_from_football_data_prefers_the_pinnacle_closing_line():
     parsed = game_from_football_data(FOOTBALL_ROW)
     assert parsed is not None
-    assert (parsed.competition, parsed.home, parsed.away) == ("soccer:E0", "Liverpool", "Bournemouth")
+    assert (parsed.competition, parsed.home, parsed.away) == (
+        "soccer:E0",
+        "Liverpool",
+        "Bournemouth",
+    )
     assert (parsed.home_score, parsed.away_score, parsed.three_way) == (4, 2, True)
     assert parsed.season == "2025-26"
     assert parsed.closing == margin_free(["1.30", "6.0", "11.0"])
@@ -251,7 +257,9 @@ def test_outcome_and_theta_slopes_match_numerical_derivatives(outcome, z):
         return math.log(ordered_logit(zz, tt)[outcome])
 
     slope, curvature = outcome_slope(z, theta, outcome)
-    assert math.isclose(slope, (loglik(z + h, theta) - loglik(z - h, theta)) / (2 * h), abs_tol=1e-5)
+    assert math.isclose(
+        slope, (loglik(z + h, theta) - loglik(z - h, theta)) / (2 * h), abs_tol=1e-5
+    )
     numeric = (loglik(z + h, theta) - 2 * loglik(z, theta) + loglik(z - h, theta)) / h**2
     assert math.isclose(curvature, -numeric, abs_tol=1e-3)
     assert curvature >= 0
@@ -313,10 +321,14 @@ def test_cyclic_term_is_antisymmetric_and_its_gradients_are_exact():
     for i in range(4):
         bumped = list(c_home)
         bumped[i] += h
-        assert math.isclose((cyclic_term(bumped, c_away) - cyclic_term(c_home, c_away)) / h, d_home[i], abs_tol=1e-5)
+        assert math.isclose(
+            (cyclic_term(bumped, c_away) - cyclic_term(c_home, c_away)) / h, d_home[i], abs_tol=1e-5
+        )
         bumped = list(c_away)
         bumped[i] += h
-        assert math.isclose((cyclic_term(c_home, bumped) - cyclic_term(c_home, c_away)) / h, d_away[i], abs_tol=1e-5)
+        assert math.isclose(
+            (cyclic_term(c_home, bumped) - cyclic_term(c_home, c_away)) / h, d_away[i], abs_tol=1e-5
+        )
 
 
 def test_state_space_model_refuses_an_odd_dimension():
@@ -466,11 +478,19 @@ def test_overall_weights_by_games_and_counts_wins_among_non_benchmarks():
         ModelSpec("mkt", "mkt", lambda _t: MarketModel(True), benchmark=True),
     ]
     competitions = [
-        {"models": [{"model": "a", "games": 10, "log_loss": 1.0},
-                    {"model": "b", "games": 10, "log_loss": 0.9},
-                    {"model": "mkt", "games": 10, "log_loss": 0.5}]},
-        {"models": [{"model": "a", "games": 30, "log_loss": 0.6},
-                    {"model": "b", "games": 30, "log_loss": 0.7}]},
+        {
+            "models": [
+                {"model": "a", "games": 10, "log_loss": 1.0},
+                {"model": "b", "games": 10, "log_loss": 0.9},
+                {"model": "mkt", "games": 10, "log_loss": 0.5},
+            ]
+        },
+        {
+            "models": [
+                {"model": "a", "games": 30, "log_loss": 0.6},
+                {"model": "b", "games": 30, "log_loss": 0.7},
+            ]
+        },
     ]
     rows = {row["model"]: row for row in overall(competitions, specs)}
     assert rows["a"]["log_loss"] == pytest.approx((10 * 1.0 + 30 * 0.6) / 40)
@@ -507,7 +527,9 @@ def test_summary_lines_say_when_nothing_was_scored():
     assert "nothing scored" in summary_lines(payload)[1]
 
 
-def test_cli_evaluate_models_writes_the_artifact_for_the_chosen_models(monkeypatch, tmp_path, capsys):
+def test_cli_evaluate_models_writes_the_artifact_for_the_chosen_models(
+    monkeypatch, tmp_path, capsys
+):
     write_bulk(tmp_path / "archive", "moneypuck_team_games", "scope=all", [MONEYPUCK_ROW], DAY0)
     settings = Settings(
         _env_file=None,
@@ -527,6 +549,8 @@ def test_cli_evaluate_models_writes_the_artifact_for_the_chosen_models(monkeypat
 def test_cli_evaluate_models_reports_an_unknown_model_as_a_failure(monkeypatch, tmp_path):
     report = tmp_path / "report.json"
     monkeypatch.setattr(cli, "REPORT_PATH", report)
-    monkeypatch.setattr(cli, "get_settings", lambda: Settings(_env_file=None, archive_root=tmp_path))
+    monkeypatch.setattr(
+        cli, "get_settings", lambda: Settings(_env_file=None, archive_root=tmp_path)
+    )
     assert cli.main(["evaluate-models", "--model", "nope"]) == 1
     assert "unknown model" in json.loads(report.read_text(encoding="utf-8"))["error"]

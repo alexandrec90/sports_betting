@@ -109,7 +109,9 @@ class CompetitionReport:
             row for row in self.scored if all(row.predictions[name] is not None for name in names)
         ]
         totals = {name: Tally() for name in names}
-        seasons: dict[str, dict[str, Tally]] = defaultdict(lambda: {name: Tally() for name in names})
+        seasons: dict[str, dict[str, Tally]] = defaultdict(
+            lambda: {name: Tally() for name in names}
+        )
         for row in common:
             for name in names:
                 prediction = row.predictions[name]
@@ -127,7 +129,9 @@ class CompetitionReport:
             "seasons": [
                 {
                     "season": season,
-                    "models": {name: tally.as_dict()["log_loss"] for name, tally in by_name.items()},
+                    "models": {
+                        name: tally.as_dict()["log_loss"] for name, tally in by_name.items()
+                    },
                 }
                 for season, by_name in sorted(seasons.items())
             ],

@@ -262,7 +262,9 @@ class StateSpaceModel:
         jitter = random.Random(f"{name}:{self.dims}")  # noqa: S311 - reproducible seed, not crypto
         mean = [0.0] + [jitter.gauss(0, self.seed_scale) for _ in range(self.dims)]
         priors = self._priors
-        cov = [[priors[i] if i == j else 0.0 for j in range(len(priors))] for i in range(len(priors))]
+        cov = [
+            [priors[i] if i == j else 0.0 for j in range(len(priors))] for i in range(len(priors))
+        ]
         return TeamState(mean, cov, when)
 
     def _state(self, name: str, when: datetime) -> TeamState:
@@ -275,7 +277,8 @@ class StateSpaceModel:
         mean = [m * a for m, a in zip(team.mean, decay, strict=True)]
         cov = [
             [
-                decay[i] * decay[j] * team.cov[i][j] + (priors[i] * (1 - decay[i] ** 2) if i == j else 0)
+                decay[i] * decay[j] * team.cov[i][j]
+                + (priors[i] * (1 - decay[i] ** 2) if i == j else 0)
                 for j in range(size)
             ]
             for i in range(size)

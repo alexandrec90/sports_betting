@@ -270,13 +270,27 @@ def test_model_section_names_an_unreadable_or_foreign_artifact(tmp_path, text):
 
 def test_model_section_passes_scores_through_without_the_season_detail(tmp_path):
     path = tmp_path / "scores.json"
-    competition = {"competition": "soccer:E0", "games": 380, "common": 300, "first": "a",
-                   "last": "b", "models": [{"model": "elo", "games": 300, "log_loss": 0.98}],
-                   "seasons": [{"season": "2024-25", "models": {"elo": 0.97}}]}
+    competition = {
+        "competition": "soccer:E0",
+        "games": 380,
+        "common": 300,
+        "first": "a",
+        "last": "b",
+        "models": [{"model": "elo", "games": 300, "log_loss": 0.98}],
+        "seasons": [{"season": "2024-25", "models": {"elo": 0.97}}],
+    }
     overall = [{"model": "elo", "games": 300, "log_loss": 0.98, "wins": 1}]
-    path.write_text(json.dumps({"generated_at": NOW.isoformat(), "warmup_days": 365,
-                                "overall": [*overall, "junk"],
-                                "competitions": [competition, 7]}), encoding="utf-8")
+    path.write_text(
+        json.dumps(
+            {
+                "generated_at": NOW.isoformat(),
+                "warmup_days": 365,
+                "overall": [*overall, "junk"],
+                "competitions": [competition, 7],
+            }
+        ),
+        encoding="utf-8",
+    )
     section = model_section(path)
     assert section["present"] is True and section["overall"] == overall
     assert section["competitions"] == [{k: v for k, v in competition.items() if k != "seasons"}]

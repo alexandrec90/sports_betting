@@ -245,8 +245,13 @@ def model_section(path: Path) -> dict[str, Any]:
     if not error and payload and not (isinstance(overall, list) and isinstance(competitions, list)):
         error = "not a model-scores artifact"
     if error or not payload:
-        return {"artifact": str(path), "present": False, "error": error, "overall": [],
-                "competitions": []}
+        return {
+            "artifact": str(path),
+            "present": False,
+            "error": error,
+            "overall": [],
+            "competitions": [],
+        }
     return {
         "artifact": str(path),
         "present": True,
@@ -255,8 +260,10 @@ def model_section(path: Path) -> dict[str, Any]:
         "warmup_days": payload.get("warmup_days"),
         "overall": [row for row in overall if isinstance(row, dict)],
         "competitions": [
-            {key: entry.get(key) for key in ("competition", "games", "common", "first", "last",
-                                             "models")}
+            {
+                key: entry.get(key)
+                for key in ("competition", "games", "common", "first", "last", "models")
+            }
             for entry in competitions
             if isinstance(entry, dict)
         ],

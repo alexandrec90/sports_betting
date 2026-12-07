@@ -43,6 +43,7 @@ class StatusSources:
     archive_root: Path
     odds_monthly_budget: int
     api_sports_daily_budget: int
+    model_scores_file: Path = Path("logs/model-scores.json")
 
     @classmethod
     def from_settings(cls, settings: Settings, *, coverage_file: Path) -> StatusSources:
@@ -53,6 +54,7 @@ class StatusSources:
             archive_root=settings.archive_root,
             odds_monthly_budget=settings.the_odds_api_monthly_budget,
             api_sports_daily_budget=settings.api_sports_daily_budget,
+            model_scores_file=settings.model_scores_file,
         )
 
 
@@ -235,6 +237,32 @@ def dataset_section(archive_root: Path) -> dict[str, Any]:
     }
 
 
+def model_section(path: Path) -> dict[str, Any]:
+    """The newest `evaluate-models` scores, without the per-season detail the page skips."""
+    payload, error = _read_json(path)
+    overall = payload.get("overall")
+    competitions = payload.get("competitions")
+    if not error and payload and not (isinstance(overall, list) and isinstance(competitions, list)):
+        error = "not a model-scores artifact"
+    if error or not payload:
+        return {"artifact": str(path), "present": False, "error": error, "overall": [],
+                "competitions": []}
+    return {
+        "artifact": str(path),
+        "present": True,
+        "error": None,
+        "generated_at": payload.get("generated_at"),
+        "warmup_days": payload.get("warmup_days"),
+        "overall": [row for row in overall if isinstance(row, dict)],
+        "competitions": [
+            {key: entry.get(key) for key in ("competition", "games", "common", "first", "last",
+                                             "models")}
+            for entry in competitions
+            if isinstance(entry, dict)
+        ],
+    }
+
+
 def build_status(
     sources: StatusSources, lines: list[FairLine], *, now: datetime | None = None
 ) -> dict[str, Any]:
@@ -247,4 +275,5 @@ def build_status(
         "fair_lines": fair_line_section(lines, now=moment),
         "coverage": coverage_section(sources.coverage_file),
         "datasets": dataset_section(sources.archive_root),
+        "models": model_section(sources.model_scores_file),
     }

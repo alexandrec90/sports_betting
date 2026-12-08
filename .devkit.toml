@@ -74,3 +74,31 @@ enabled = true
 # listed here; each one is listed or exempted: .claude/rules/dashboards.md.
 [scripts]
 enabled = true
+
+# scripts/handoff.py: devkit's scripts/collectors.py drives these between stopping and
+# starting the collector; each is listed so a handoff can also be finished by hand.
+[[scripts.run]]
+name = "handoff-export"
+description = "Converge this disk with the store and mark the collector handoff for another PC"
+command = ["uv", "run", "python", "scripts/handoff.py", "export"]
+args = [
+  { name = "from", kind = "text", flag = "--from", required = true },
+  { name = "to", kind = "text", flag = "--to", required = true },
+]
+
+[[scripts.run]]
+name = "handoff-pending"
+description = "Print the handoff marker if one waits for this host"
+command = ["uv", "run", "python", "scripts/handoff.py", "pending"]
+args = [{ name = "host", kind = "text", flag = "--host", required = true }]
+
+[[scripts.run]]
+name = "handoff-import"
+description = "Stop the collector, pull and verify the handoff addressed to this host, restore its state"
+command = ["uv", "run", "python", "scripts/handoff.py", "import"]
+args = [{ name = "host", kind = "text", flag = "--host", required = true }]
+
+[[scripts.run]]
+name = "handoff-publish"
+description = "Bring the store up to this disk while the collector runs; hands nothing over"
+command = ["uv", "run", "python", "scripts/handoff.py", "publish"]

@@ -34,6 +34,8 @@ HOST_ONLY = {
     "archive_s3_access_key_id",
     "archive_s3_secret_access_key",
     "archive_s3_prefix",
+    # Written by `evaluate-models` and the dashboard's Score models button, both on the host.
+    "model_scores_file",
 }
 
 #: Pinned to in-container paths on purpose; the host defaults would be wrong there.

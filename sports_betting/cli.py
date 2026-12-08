@@ -16,6 +16,7 @@ from sports_betting.archive.recatalog import rebuild_catalogs
 from sports_betting.archive.sync import DEFAULT_MAX_OBJECT_BYTES
 from sports_betting.config import Settings, get_settings
 from sports_betting.dashboard import StatusSources, build_status
+from sports_betting.dashboard.runner import ModelRunner
 from sports_betting.health import HealthStore
 from sports_betting.historical import (
     FOOTBALL_DATA_EXTRA_COUNTRIES,
@@ -23,6 +24,8 @@ from sports_betting.historical import (
     BulkImportSummary,
     HistoricalImporters,
 )
+from sports_betting.models import summary_lines
+from sports_betting.models.evaluate import DEFAULT_WARMUP_DAYS, run_evaluation
 from sports_betting.overlay.coverage import DEFAULT_PATH as COVERAGE_PATH
 from sports_betting.overlay.coverage import CoverageTracker, coverage_lines, summarize
 from sports_betting.overlay.coverage import load as load_coverage
@@ -40,6 +43,8 @@ from sports_betting.scheduler import CollectionJobs, serve
 REPORT_PATH = Path("logs/ingest-events.json")
 ARCHIVE_REPORT_PATH = Path("logs/archive-ops.json")
 API_SPORTS_PROBE_PATH = Path("logs/api-sports-probe.json")
+#: The dashboard button's latest run outcome, failures included.
+MODEL_RUN_PATH = Path("logs/model-run.json")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -93,6 +98,16 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers.add_parser(
         "archive-recatalog", help="rewrite _catalog manifests into the shared lake shape"
     )
+    models = subparsers.add_parser(
+        "evaluate-models", help="score every prediction model walk-forward on archived results"
+    )
+    models.add_argument(
+        "--model", action="append", help="limit to this model (repeatable; default: all)"
+    )
+    models.add_argument(
+        "--competition", help="limit to competitions starting with this, e.g. soccer:E0"
+    )
+    models.add_argument("--warmup-days", type=int, default=DEFAULT_WARMUP_DAYS)
     return parser
 
 
@@ -268,12 +283,16 @@ def _overlay_serve(args: argparse.Namespace) -> int:
     root = settings.archive_root
     lines = CachedLines(lambda: load_fair_lines(root))
     sources = StatusSources.from_settings(settings, coverage_file=COVERAGE_PATH)
+    runner = ModelRunner(
+        lambda: run_evaluation(root, settings.model_scores_file), state_file=MODEL_RUN_PATH
+    )
     server = OverlayServer(
         (OVERLAY_HOST, args.port),
         lines=lines,
         min_edge=args.min_edge,
         coverage=CoverageTracker(COVERAGE_PATH),
-        status=lambda: build_status(sources, lines.latest()),
+        status=lambda: build_status(sources, lines.latest(), model_run=runner.state()),
+        run_models=runner.start,
     )
     count = len(lines())
     sys.stdout.write(
@@ -330,6 +349,21 @@ def _archive_mirror(args: argparse.Namespace, report_path: Path) -> int:
     sys.stdout.write("\n".join(sync_lines(payload)) + "\n")
     sys.stdout.write(f"artifact: {report_path}\n")
     return 0 if payload["ok"] else 1
+
+
+def _evaluate_models(args: argparse.Namespace, _report_path: Path) -> int:
+    """Replay archived results through every selected model; the scores go to the artifact."""
+    settings = get_settings()
+    payload = run_evaluation(
+        settings.archive_root,
+        settings.model_scores_file,
+        names=args.model,
+        competition=args.competition,
+        warmup_days=args.warmup_days,
+    )
+    sys.stdout.write("\n".join(summary_lines(payload)) + "\n")
+    sys.stdout.write(f"artifact: {settings.model_scores_file}\n")
+    return 0
 
 
 def _health(args: argparse.Namespace, _report_path: Path) -> int:
@@ -423,6 +457,7 @@ _COMMANDS: dict[str, Callable[[argparse.Namespace, Path], int]] = {
     "archive-sync": _archive_mirror,
     "archive-restore": _archive_mirror,
     "health": _health,
+    "evaluate-models": _evaluate_models,
     "collect": _collect,
     "bulk-import": _bulk,
     "statsbomb-list": _bulk,

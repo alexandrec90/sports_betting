@@ -109,6 +109,9 @@ The overlay service also serves a dashboard at <http://127.0.0.1:8765/>. It show
 - the upcoming fair lines per sport
 - the overlay's coverage per sport
 - every dataset in the archive catalog
+- the prediction models' walk-forward scores, from the last `evaluate-models` run. Its
+  **Score models** button runs every model again in the background. The page polls until the
+  run finishes, and the outcome, failures included, is also written to `logs/model-run.json`.
 
 It reads only the artifacts collection already writes, so opening it spends no quota. The
 same data as JSON is at `/api/status`. Both routes answer only to a loopback `Host`.
@@ -140,6 +143,35 @@ spent:
 uv run sports-betting collect --provider api-sports    # up to 90 requests, ~10 minutes
 uv run sports-betting probe-api-sports                 # 3 requests: what the key can read
 ```
+
+## Prediction models
+
+`sports_betting/models/` keeps several game-outcome models side by side. Each one is an
+entry in `registry.py`, and none replaces another. `evaluate-models` replays the archived
+results (Football-Data soccer and MoneyPuck NHL) in kick-off order. Each model predicts every
+game before it learns the result. The first year of each competition is warm-up and isn't
+scored. Scores go to `logs/model-scores.json` (`MODEL_SCORES_FILE`), which the dashboard reads.
+
+```bash
+uv run sports-betting evaluate-models                                  # every model
+uv run sports-betting evaluate-models --model elo --model cyclic-2d    # a subset
+uv run sports-betting evaluate-models --competition soccer:E0          # one league
+```
+
+| Model | What it is |
+| --- | --- |
+| `base-rate` | The competition's home/draw/away frequencies so far: the floor |
+| `elo` | Classic Elo: one rating per team, with off-season regression |
+| `dynamic` | Random-walk rating filter: one strength per team, plus its uncertainty |
+| `cyclic-2d`, `cyclic-4d` | `dynamic` plus drifting matchup vectors, for rock-paper-scissors edges |
+| `market-close` | The closing line with the margin removed: the benchmark, not a contender |
+
+All of them share one ordered-logit link, with home advantage and a draw threshold learned
+per competition. Two models therefore differ only in how they rate teams. Within a
+competition, models are compared on the games all of them predicted. Log loss is the primary
+metric. To add a model, implement `predict`/`update` (`ratings.Model`) and register it under a
+new name. To try a variant with other settings, add a new entry rather than editing an
+existing one, so older scores keep meaning what they meant.
 
 ## Historical bulk imports
 

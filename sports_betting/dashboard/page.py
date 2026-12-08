@@ -88,6 +88,13 @@ td.r, th.r { text-align: right; }
 .empty { color: var(--text-secondary); padding: 6px 0; }
 .err { color: var(--critical); font-size: 12.5px; }
 code { font-size: 12px; color: var(--text-secondary); }
+h2.gap { margin-top: 18px; }
+.scroll { overflow-x: auto; }
+td.best { font-weight: 650; }
+.run { margin-left: auto; display: inline-flex; align-items: baseline; gap: 10px; }
+button { font: inherit; padding: 4px 12px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--baseline); background: var(--surface-1); color: var(--text-primary); }
+button:disabled { cursor: default; color: var(--text-secondary); }
 @media (forced-colors: active) { .dot, .meter > span, .bars .bar { forced-color-adjust: none; } }
 </style>
 </head>
@@ -122,6 +129,18 @@ code { font-size: 12px; color: var(--text-secondary); }
   <section class="card">
     <div class="head"><h2>Archive datasets</h2><code id="catalog-path"></code></div>
     <div id="datasets"></div>
+  </section>
+
+  <section class="card">
+    <div class="head"><h2>Prediction models</h2>
+      <span class="sub" id="models-sub">walk-forward log loss, lower is better</span>
+      <span class="run"><span class="sub" id="models-run"></span>
+        <button type="button" id="models-button" hidden>Score models</button></span></div>
+    <div id="models"></div>
+    <h2 class="gap">By competition</h2>
+    <div class="sub">each row compares models on the games all of them predicted;
+      &#9733; marks the best non-benchmark model</div>
+    <div id="model-matrix" class="scroll"></div>
   </section>
 </main>
 <script>
@@ -283,6 +302,89 @@ function renderDatasets(sets, now) {
   box.replaceChildren(...parts);
 }
 
+const loss = value => typeof value === "number" ? value.toFixed(4) : "\\u2013";
+const share = value => typeof value === "number" ? Math.round(100 * value) + "%" : "\\u2013";
+
+// Polls fast only while a run is going, so the button's result shows up promptly.
+const RUN_POLL_MS = 3000;
+let runPoll = null;
+
+function renderRun(run, now) {
+  const button = document.getElementById("models-button");
+  const note = document.getElementById("models-run");
+  button.hidden = !run;
+  if (!run) { note.textContent = ""; return; }
+  button.disabled = run.running;
+  button.textContent = run.running ? "Scoring\\u2026" : "Score models";
+  note.className = run.ok === false ? "err" : "sub";
+  note.textContent = run.running ? "started " + age(run.started_at, now)
+    : run.ok === false ? "last run failed: " + run.error
+    : run.finished_at ? "last run " + age(run.finished_at, now) : "";
+  if (run.running && !runPoll) runPoll = setInterval(refresh, RUN_POLL_MS);
+  if (!run.running && runPoll) { clearInterval(runPoll); runPoll = null; }
+}
+
+async function startRun() {
+  const button = document.getElementById("models-button");
+  button.disabled = true;
+  try {
+    const response = await fetch("/api/models/run",
+      { method: "POST", headers: { "X-Dashboard": "1" }, cache: "no-store" });
+    if (!response.ok && response.status !== 409) throw new Error("HTTP " + response.status);
+  } catch (error) {
+    const note = document.getElementById("models-run");
+    note.className = "err";
+    note.textContent = "could not start a run: " + error.message;
+    button.disabled = false;
+    return;
+  }
+  refresh();
+}
+document.getElementById("models-button").addEventListener("click", startRun);
+
+function renderModels(models, now) {
+  renderRun(models.run, now);
+  const box = document.getElementById("models");
+  const matrix = document.getElementById("model-matrix");
+  if (!models.present) {
+    const why = models.error ? models.artifact + ": " + models.error
+      : models.run ? "no scores yet \\u2014 press Score models"
+      : "no scores yet \\u2014 run sports-betting evaluate-models";
+    box.replaceChildren(el("div", { class: models.error ? "err" : "empty", text: why }));
+    matrix.replaceChildren();
+    return;
+  }
+  document.getElementById("models-sub").textContent = "walk-forward log loss, lower is better"
+    + " \\u00b7 scored " + age(models.generated_at, now) + " \\u00b7 " + models.artifact;
+  const ranked = models.overall.filter(row => row.games).sort((a, b) => a.log_loss - b.log_loss);
+  box.replaceChildren(ranked.length ? table(
+    [["Model"], ["Log loss", "r"], ["Games", "r"], ["Best in", "r"], ["What it is"]],
+    ranked.map(row => [[row.model + (row.benchmark ? " (benchmark)" : "")],
+      [loss(row.log_loss), "r num"], [fmt.format(row.games), "r num"],
+      [row.benchmark ? "\\u2013" : row.wins + " / " + row.competitions, "r num"],
+      [el("div", { class: "reason", text: row.description || "" })]]))
+    : el("div", { class: "empty", text: "nothing scored yet" }));
+  const names = models.overall.map(row => row.model);
+  const benchmarks = new Set(models.overall.filter(row => row.benchmark).map(row => row.model));
+  const rows = models.competitions.map(comp => {
+    const entries = new Map((comp.models || []).filter(m => m.games).map(m => [m.model, m]));
+    const contenders = [...entries.values()].filter(m => !benchmarks.has(m.model));
+    const best = contenders.length ? contenders.reduce((a, b) => a.log_loss <= b.log_loss ? a : b)
+      : null;
+    return [[comp.competition], [fmt.format(comp.common || 0), "r num"],
+      ...names.map(name => {
+        const entry = entries.get(name);
+        if (!entry) return ["\\u2013", "r num"];
+        const top = best && best.model === name;
+        return [(top ? "\\u2605 " : "") + loss(entry.log_loss), "r num" + (top ? " best" : ""),
+          "accuracy " + share(entry.accuracy) + ", Brier " + loss(entry.brier)];
+      })];
+  });
+  matrix.replaceChildren(rows.length ? table(
+    [["Competition"], ["Games", "r"], ...names.map(name => [name, "r"])], rows)
+    : el("div", { class: "empty", text: "no competitions scored" }));
+}
+
 function render(data) {
   const now = new Date(data.generated_at);
   document.getElementById("generated").textContent =
@@ -294,6 +396,7 @@ function render(data) {
     "no upcoming fair lines in the archive");
   renderCoverage(data.coverage);
   renderDatasets(data.datasets, now);
+  renderModels(data.models, now);
   const quotaError = data.quotas.error;
   if (quotaError) document.getElementById("tiles").append(
     el("div", { class: "err", text: "quota ledger " + data.quotas.artifact + ": " + quotaError }));

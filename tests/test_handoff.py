@@ -266,6 +266,13 @@ def test_the_state_files_are_the_settings_the_scheduler_reads_back():
     )
 
 
+def test_report_fields_are_real_settings_that_do_not_travel():
+    from sports_betting.config import Settings
+
+    assert handoff.REPORT_FIELDS <= Settings.model_fields.keys()
+    assert not handoff.REPORT_FIELDS & set(handoff.state_fields())
+
+
 def test_settings_paths_are_read_against_the_checkout(tmp_path):
     elsewhere = tmp_path / "provider-quotas.json"
     settings = SimpleNamespace(

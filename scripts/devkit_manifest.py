@@ -82,6 +82,11 @@ MANIFEST: tuple[str, ...] = (
     # timer every such perf test shares, against `[dashboard] budget_ms`.
     "scripts/hooks/dashboard_tests.py",
     "scripts/hooks/tests/test_dashboard_tests.py",
+    # A project with `[scripts] enabled` lists every script it keeps, so the gateway's
+    # scripts page can run each one: the vendored test is that gate, and the module is
+    # also the index an agent reads and the argv builder the gateway runs through.
+    "scripts/hooks/script_index.py",
+    "scripts/hooks/tests/test_script_index.py",
     ".claude/rules/dashboards.md",
     # Where each agent CLI cuts a `--worktree` checkout, and which repo one belongs to.
     # Ships ahead of its two importers, which import it plainly and fail closed without it.
@@ -158,6 +163,10 @@ MANIFEST: tuple[str, ...] = (
     # run on another pin; `toolchain` takes one per run, devkit's `worktree_env` per cut.
     "scripts/hooks/sibling_pins.py",
     "scripts/hooks/tests/test_sibling_pins.py",
+    # A program's runtime errors in one shape, and the `scripts/health.py` contract read
+    # off them: imported by the project's own code, so it travels with the harness.
+    "scripts/hooks/runtime_errors.py",
+    "scripts/hooks/tests/test_runtime_errors.py",
     # The vendoring tool itself, so a project can drift-check / pull / push, and the
     # path lists it reads -- this file. Cut out of the tool because every entry here
     # was a raise of its `file_lines` baseline; the tool cannot run without it, so a

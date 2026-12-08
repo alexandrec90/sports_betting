@@ -216,11 +216,25 @@ def python_sections(scope: list[str], targets: list[str]) -> str:
         [sys.executable, "-m", "ruff", "check", *scope, "--output-format=full"],
         "ruff check . --fix --unsafe-fixes",
     )
+    typed = mypy_targets(targets)
+    if targets and not typed:
+        return sections
     return sections + run_tool(
         "mypy",
-        [sys.executable, "-m", "mypy", *(targets or MYPY_SCOPE), "--show-error-codes"],
+        [sys.executable, "-m", "mypy", *(typed or MYPY_SCOPE), "--show-error-codes"],
         f"mypy {' '.join(MYPY_SCOPE)} --show-error-codes",
     )
+
+
+def mypy_targets(targets: list[str]) -> list[str]:
+    """The narrowed files that sit inside MYPY_SCOPE.
+
+    `[tool.mypy] exclude` only governs directory recursion: a file named on the command
+    line is checked whatever it says. So a `--changed` run over a devkit adoption handed
+    mypy the vendored `scripts/hooks/tests/*.py`, whose `from conftest import ...` then
+    resolved to `tests/conftest.py` and failed on names it was never meant to find.
+    """
+    return [t for t in targets if t.replace("\\", "/").startswith(tuple(MYPY_SCOPE))]
 
 
 def rerun_in_tree_venv(module: str, argv: list[str] | None) -> int | None:

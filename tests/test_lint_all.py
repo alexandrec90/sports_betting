@@ -192,7 +192,27 @@ def test_python_sections_fixes_then_reports_ruff_and_mypy(monkeypatch):
         lint_all, "run_tool", lambda name, cmd, _hint: checks.append((name, cmd)) or f"[{name}]"
     )
 
-    assert lint_all.python_sections(["a.py"], ["a.py"]) == "[ruff][mypy]"
+    target = "sports_betting/a.py"
+    assert lint_all.python_sections([target], [target]) == "[ruff][mypy]"
     assert fixes == [["ruff", "check"], ["ruff", "format"]]
     assert [name for name, _ in checks] == ["ruff", "mypy"]
-    assert checks[1][1][3:4] == ["a.py"]
+    assert checks[1][1][3:4] == [target]
+
+
+def test_mypy_targets_keep_only_files_inside_the_mypy_scope():
+    assert lint_all.mypy_targets(
+        ["sports_betting/a.py", "tests\\test_a.py", "scripts/hooks/tests/test_land.py", "x.py"]
+    ) == ["sports_betting/a.py", "tests\\test_a.py"]
+    assert lint_all.mypy_targets([]) == []
+
+
+def test_a_narrowed_run_over_only_vendored_files_skips_mypy(monkeypatch):
+    checks = []
+    monkeypatch.setattr(lint_all.subprocess, "run", lambda *_a, **_kw: None)
+    monkeypatch.setattr(
+        lint_all, "run_tool", lambda name, cmd, _hint: checks.append((name, cmd)) or f"[{name}]"
+    )
+
+    vendored = ["scripts/hooks/tests/test_land.py"]
+    assert lint_all.python_sections(vendored, vendored) == "[ruff]"
+    assert [name for name, _ in checks] == ["ruff"]

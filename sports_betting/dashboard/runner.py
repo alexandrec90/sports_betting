@@ -50,7 +50,9 @@ class ModelRunner:
         with self._lock:
             if self._state["running"]:
                 return False
-            self._state.update(running=True, started_at=_now(), finished_at=None, ok=None, error=None)
+            self._state.update(
+                running=True, started_at=_now(), finished_at=None, ok=None, error=None
+            )
             self._thread = threading.Thread(target=self._work, name="model-evaluation", daemon=True)
             self._thread.start()
             return True
@@ -62,12 +64,16 @@ class ModelRunner:
             thread.join(timeout)
 
     def _work(self) -> None:
-        error: str | None = None
         try:
             self._run()
         except Exception as exc:
-            # Any failure is reported in the state; re-raising on a daemon thread loses it.
-            error = f"{type(exc).__name__}: {exc}"[:MAX_ERROR_CHARS]
+            # Record the failure for the page first, then re-raise so the thread's
+            # excepthook (and any runtime-error recorder installed on it) sees the traceback.
+            self._finish(f"{type(exc).__name__}: {exc}"[:MAX_ERROR_CHARS])
+            raise
+        self._finish(None)
+
+    def _finish(self, error: str | None) -> None:
         with self._lock:
             self._state.update(running=False, finished_at=_now(), ok=error is None, error=error)
             snapshot = dict(self._state)

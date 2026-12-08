@@ -242,9 +242,10 @@ def model_section(path: Path) -> dict[str, Any]:
     payload, error = _read_json(path)
     overall = payload.get("overall")
     competitions = payload.get("competitions")
-    if not error and payload and not (isinstance(overall, list) and isinstance(competitions, list)):
+    shaped = isinstance(overall, list) and isinstance(competitions, list)
+    if not error and payload and not shaped:
         error = "not a model-scores artifact"
-    if error or not payload:
+    if error or not payload or not isinstance(overall, list) or not isinstance(competitions, list):
         return {
             "artifact": str(path),
             "present": False,

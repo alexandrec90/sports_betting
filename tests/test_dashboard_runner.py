@@ -56,7 +56,9 @@ def test_runner_starts_once_reports_running_then_success(tmp_path):
     assert json.loads((tmp_path / "logs" / "run.json").read_text(encoding="utf-8")) == state
 
 
-def test_runner_records_and_persists_a_failure(tmp_path):
+def test_runner_records_and_persists_a_failure(tmp_path, monkeypatch):
+    raised: list[BaseException | None] = []
+    monkeypatch.setattr(threading, "excepthook", lambda args: raised.append(args.exc_value))
     gate = Gate(error=RuntimeError("x" * 2000))
     gate.release.set()
     runner = ModelRunner(gate, state_file=tmp_path / "run.json")
@@ -68,6 +70,8 @@ def test_runner_records_and_persists_a_failure(tmp_path):
     assert json.loads((tmp_path / "run.json").read_text(encoding="utf-8"))["ok"] is False
     assert runner.start() is True  # a failed run frees the slot
     runner.join(5)
+    # The failure is recorded, not swallowed: it still reaches the thread's excepthook.
+    assert raised == [gate.error, gate.error]
 
 
 def test_runner_survives_an_unwritable_state_file(tmp_path):
@@ -176,7 +180,10 @@ def test_route_refuses_a_foreign_host_and_a_request_without_the_header(serve):
     gate = Gate()
     runner = ModelRunner(gate)
     port = serve(runner)
-    assert request(port, "POST", MODEL_RUN_PATH, {"Host": "rebound.example", DASHBOARD_HEADER: "1"})[0] == 421
+    assert (
+        request(port, "POST", MODEL_RUN_PATH, {"Host": "rebound.example", DASHBOARD_HEADER: "1"})[0]
+        == 421
+    )
     assert request(port, "POST", MODEL_RUN_PATH)[0] == 403
     assert gate.calls == 0
 
@@ -190,7 +197,9 @@ def test_status_answers_promptly_while_a_run_is_held_open(serve, tmp_path):
     """The dashboard rule: a request hands over state, it never waits on the worker."""
     gate = Gate()
     runner = ModelRunner(gate)
-    port = serve(runner, status=lambda: build_status(sources(tmp_path), [], model_run=runner.state()))
+    port = serve(
+        runner, status=lambda: build_status(sources(tmp_path), [], model_run=runner.state())
+    )
     request(port, "POST", MODEL_RUN_PATH, {DASHBOARD_HEADER: "1"})
     assert gate.entered.wait(5)
     begun = time.monotonic()

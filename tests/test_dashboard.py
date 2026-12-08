@@ -440,4 +440,7 @@ def test_cli_overlay_serve_hands_the_server_a_dashboard(monkeypatch, tmp_path, c
     payload = seen["status"]()
     assert payload["fair_lines"]["total"] == 0
     assert payload["coverage"]["artifact"] == str(tmp_path / "coverage.json")
+    # The "Score models" button: a runner is wired in, idle until pressed.
+    assert callable(seen["run_models"])
+    assert payload["models"]["run"]["running"] is False
     assert "dashboard: http://127.0.0.1:8765/" in capsys.readouterr().out

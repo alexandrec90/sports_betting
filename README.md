@@ -109,7 +109,9 @@ The overlay service also serves a dashboard at <http://127.0.0.1:8765/>. It show
 - the upcoming fair lines per sport
 - the overlay's coverage per sport
 - every dataset in the archive catalog
-- the prediction models' walk-forward scores, from the last `evaluate-models` run
+- the prediction models' walk-forward scores, from the last `evaluate-models` run. Its
+  **Score models** button runs every model again in the background. The page polls until the
+  run finishes, and the outcome, failures included, is also written to `logs/model-run.json`.
 
 It reads only the artifacts collection already writes, so opening it spends no quota. The
 same data as JSON is at `/api/status`. Both routes answer only to a loopback `Host`.

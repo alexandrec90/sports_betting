@@ -271,10 +271,20 @@ def model_section(path: Path) -> dict[str, Any]:
 
 
 def build_status(
-    sources: StatusSources, lines: list[FairLine], *, now: datetime | None = None
+    sources: StatusSources,
+    lines: list[FairLine],
+    *,
+    now: datetime | None = None,
+    model_run: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """The whole dashboard payload. Never raises on a missing or malformed artifact."""
+    """The whole dashboard payload. Never raises on a missing or malformed artifact.
+
+    `model_run` is the dashboard runner's state; None means this server cannot start a run,
+    and the page hides its button.
+    """
     moment = now or datetime.now(UTC)
+    models = model_section(sources.model_scores_file)
+    models["run"] = model_run
     return {
         "generated_at": moment.astimezone(UTC).isoformat(),
         "health": health_section(sources.health_file, now=moment),
@@ -282,5 +292,5 @@ def build_status(
         "fair_lines": fair_line_section(lines, now=moment),
         "coverage": coverage_section(sources.coverage_file),
         "datasets": dataset_section(sources.archive_root),
-        "models": model_section(sources.model_scores_file),
+        "models": models,
     }

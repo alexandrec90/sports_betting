@@ -16,6 +16,7 @@ from sports_betting.archive.recatalog import rebuild_catalogs
 from sports_betting.archive.sync import DEFAULT_MAX_OBJECT_BYTES
 from sports_betting.config import Settings, get_settings
 from sports_betting.dashboard import StatusSources, build_status
+from sports_betting.dashboard.runner import ModelRunner
 from sports_betting.health import HealthStore
 from sports_betting.historical import (
     FOOTBALL_DATA_EXTRA_COUNTRIES,
@@ -23,8 +24,8 @@ from sports_betting.historical import (
     BulkImportSummary,
     HistoricalImporters,
 )
-from sports_betting.models import evaluate, load_games, select_models, summary_lines, write_scores
-from sports_betting.models.evaluate import DEFAULT_WARMUP_DAYS
+from sports_betting.models import summary_lines
+from sports_betting.models.evaluate import DEFAULT_WARMUP_DAYS, run_evaluation
 from sports_betting.overlay.coverage import DEFAULT_PATH as COVERAGE_PATH
 from sports_betting.overlay.coverage import CoverageTracker, coverage_lines, summarize
 from sports_betting.overlay.coverage import load as load_coverage
@@ -42,6 +43,8 @@ from sports_betting.scheduler import CollectionJobs, serve
 REPORT_PATH = Path("logs/ingest-events.json")
 ARCHIVE_REPORT_PATH = Path("logs/archive-ops.json")
 API_SPORTS_PROBE_PATH = Path("logs/api-sports-probe.json")
+#: The dashboard button's latest run outcome, failures included.
+MODEL_RUN_PATH = Path("logs/model-run.json")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -280,12 +283,16 @@ def _overlay_serve(args: argparse.Namespace) -> int:
     root = settings.archive_root
     lines = CachedLines(lambda: load_fair_lines(root))
     sources = StatusSources.from_settings(settings, coverage_file=COVERAGE_PATH)
+    runner = ModelRunner(
+        lambda: run_evaluation(root, settings.model_scores_file), state_file=MODEL_RUN_PATH
+    )
     server = OverlayServer(
         (OVERLAY_HOST, args.port),
         lines=lines,
         min_edge=args.min_edge,
         coverage=CoverageTracker(COVERAGE_PATH),
-        status=lambda: build_status(sources, lines.latest()),
+        status=lambda: build_status(sources, lines.latest(), model_run=runner.state()),
+        run_models=runner.start,
     )
     count = len(lines())
     sys.stdout.write(
@@ -347,12 +354,13 @@ def _archive_mirror(args: argparse.Namespace, report_path: Path) -> int:
 def _evaluate_models(args: argparse.Namespace, _report_path: Path) -> int:
     """Replay archived results through every selected model; the scores go to the artifact."""
     settings = get_settings()
-    specs = select_models(args.model)
-    games = load_games(settings.archive_root)
-    if args.competition:
-        games = [game for game in games if game.competition.startswith(args.competition)]
-    payload = evaluate(games, specs, warmup_days=args.warmup_days)
-    write_scores(payload, settings.model_scores_file)
+    payload = run_evaluation(
+        settings.archive_root,
+        settings.model_scores_file,
+        names=args.model,
+        competition=args.competition,
+        warmup_days=args.warmup_days,
+    )
     sys.stdout.write("\n".join(summary_lines(payload)) + "\n")
     sys.stdout.write(f"artifact: {settings.model_scores_file}\n")
     return 0

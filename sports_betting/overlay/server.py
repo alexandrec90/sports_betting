@@ -36,6 +36,10 @@ LINES_TTL_SECONDS = 60.0
 #: The dashboard's routes; served only when the server was given a `status` source.
 DASHBOARD_PATHS = frozenset({"/", "/api/status"})
 LOOPBACK_NAMES = frozenset({"127.0.0.1", "localhost"})
+#: The dashboard's "Score models" button posts here.
+MODEL_RUN_PATH = "/api/models/run"
+#: Sent by the dashboard page; a header no simple cross-origin request can carry.
+DASHBOARD_HEADER = "X-Dashboard"
 #: The page is self-contained: inline style and script, same-origin fetch, nothing else.
 PAGE_POLICY = (
     "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
@@ -126,6 +130,7 @@ class OverlayServer(ThreadingHTTPServer):
         min_edge: float = DEFAULT_MIN_EDGE,
         coverage: CoverageTracker | None = None,
         status: Callable[[], dict[str, Any]] | None = None,
+        run_models: Callable[[], bool] | None = None,
     ):
         if address[0] != HOST:
             raise ValueError(f"the overlay service binds {HOST} only, not {address[0]!r}")
@@ -136,6 +141,9 @@ class OverlayServer(ThreadingHTTPServer):
         #: The dashboard's payload (`sports_betting.dashboard.build_status`); None serves
         #: no dashboard, so `/` and `/api/status` answer 404.
         self.status = status
+        #: Starts a background model evaluation (`ModelRunner.start`), False when one is
+        #: already running. None leaves `/api/models/run` answering 404.
+        self.run_models = run_models
 
 
 class OverlayHandler(BaseHTTPRequestHandler):
@@ -182,7 +190,31 @@ class OverlayHandler(BaseHTTPRequestHandler):
         else:
             self._send_page()
 
+    def _start_model_run(self) -> None:
+        """`POST /api/models/run`: start the evaluation in the background and return at once.
+
+        Loopback `Host` only (DNS rebinding), and only with the page's custom header: a
+        cross-origin page cannot send one without a CORS preflight, which this server never
+        answers, so no other site can make this machine spend minutes on a run.
+        """
+        if self.server.run_models is None:
+            self._send(404, {"ok": False, "error": "not found"})
+            return
+        if not loopback_host(self.headers.get("Host")):
+            self._send(421, {"ok": False, "error": "the dashboard answers loopback names only"})
+            return
+        if self.headers.get(DASHBOARD_HEADER) != "1":
+            self._send(403, {"ok": False, "error": f"missing {DASHBOARD_HEADER} header"})
+            return
+        if self.server.run_models():
+            self._send(202, {"ok": True, "started": True})
+        else:
+            self._send(409, {"ok": False, "started": False, "error": "a run is already going"})
+
     def do_POST(self) -> None:
+        if self.path == MODEL_RUN_PATH:
+            self._start_model_run()
+            return
         if self.path != "/evaluate":
             self._send(404, {"ok": False, "error": "not found"})
             return

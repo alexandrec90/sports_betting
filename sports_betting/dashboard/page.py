@@ -91,6 +91,10 @@ code { font-size: 12px; color: var(--text-secondary); }
 h2.gap { margin-top: 18px; }
 .scroll { overflow-x: auto; }
 td.best { font-weight: 650; }
+.run { margin-left: auto; display: inline-flex; align-items: baseline; gap: 10px; }
+button { font: inherit; padding: 4px 12px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--baseline); background: var(--surface-1); color: var(--text-primary); }
+button:disabled { cursor: default; color: var(--text-secondary); }
 @media (forced-colors: active) { .dot, .meter > span, .bars .bar { forced-color-adjust: none; } }
 </style>
 </head>
@@ -129,7 +133,9 @@ td.best { font-weight: 650; }
 
   <section class="card">
     <div class="head"><h2>Prediction models</h2>
-      <span class="sub" id="models-sub">walk-forward log loss, lower is better</span></div>
+      <span class="sub" id="models-sub">walk-forward log loss, lower is better</span>
+      <span class="run"><span class="sub" id="models-run"></span>
+        <button type="button" id="models-button" hidden>Score models</button></span></div>
     <div id="models"></div>
     <h2 class="gap">By competition</h2>
     <div class="sub">each row compares models on the games all of them predicted;
@@ -299,11 +305,50 @@ function renderDatasets(sets, now) {
 const loss = value => typeof value === "number" ? value.toFixed(4) : "\\u2013";
 const share = value => typeof value === "number" ? Math.round(100 * value) + "%" : "\\u2013";
 
+// Polls fast only while a run is going, so the button's result shows up promptly.
+const RUN_POLL_MS = 3000;
+let runPoll = null;
+
+function renderRun(run, now) {
+  const button = document.getElementById("models-button");
+  const note = document.getElementById("models-run");
+  button.hidden = !run;
+  if (!run) { note.textContent = ""; return; }
+  button.disabled = run.running;
+  button.textContent = run.running ? "Scoring\\u2026" : "Score models";
+  note.className = run.ok === false ? "err" : "sub";
+  note.textContent = run.running ? "started " + age(run.started_at, now)
+    : run.ok === false ? "last run failed: " + run.error
+    : run.finished_at ? "last run " + age(run.finished_at, now) : "";
+  if (run.running && !runPoll) runPoll = setInterval(refresh, RUN_POLL_MS);
+  if (!run.running && runPoll) { clearInterval(runPoll); runPoll = null; }
+}
+
+async function startRun() {
+  const button = document.getElementById("models-button");
+  button.disabled = true;
+  try {
+    const response = await fetch("/api/models/run",
+      { method: "POST", headers: { "X-Dashboard": "1" }, cache: "no-store" });
+    if (!response.ok && response.status !== 409) throw new Error("HTTP " + response.status);
+  } catch (error) {
+    const note = document.getElementById("models-run");
+    note.className = "err";
+    note.textContent = "could not start a run: " + error.message;
+    button.disabled = false;
+    return;
+  }
+  refresh();
+}
+document.getElementById("models-button").addEventListener("click", startRun);
+
 function renderModels(models, now) {
+  renderRun(models.run, now);
   const box = document.getElementById("models");
   const matrix = document.getElementById("model-matrix");
   if (!models.present) {
     const why = models.error ? models.artifact + ": " + models.error
+      : models.run ? "no scores yet \\u2014 press Score models"
       : "no scores yet \\u2014 run sports-betting evaluate-models";
     box.replaceChildren(el("div", { class: models.error ? "err" : "empty", text: why }));
     matrix.replaceChildren();

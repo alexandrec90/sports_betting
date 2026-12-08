@@ -21,8 +21,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from sports_betting.models.games import Game, Probabilities
-from sports_betting.models.registry import ModelSpec
+from sports_betting.models.games import Game, Probabilities, load_games
+from sports_betting.models.registry import ModelSpec, select_models
 
 DEFAULT_WARMUP_DAYS = 365
 #: Floor on a predicted probability, so one impossible result cannot make log loss infinite.
@@ -212,6 +212,27 @@ def write_scores(payload: dict[str, Any], path: Path) -> None:
     temporary = path.with_suffix(path.suffix + ".tmp")
     temporary.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
     temporary.replace(path)
+
+
+def run_evaluation(
+    archive_root: Path,
+    scores_file: Path,
+    *,
+    names: list[str] | None = None,
+    competition: str | None = None,
+    warmup_days: int = DEFAULT_WARMUP_DAYS,
+) -> dict[str, Any]:
+    """Load the archive's games, score the chosen models, and write the artifact.
+
+    The one path both `evaluate-models` and the dashboard's button take.
+    """
+    specs = select_models(names)
+    games = load_games(archive_root)
+    if competition:
+        games = [game for game in games if game.competition.startswith(competition)]
+    payload = evaluate(games, specs, warmup_days=warmup_days)
+    write_scores(payload, scores_file)
+    return payload
 
 
 def summary_lines(payload: dict[str, Any]) -> list[str]:

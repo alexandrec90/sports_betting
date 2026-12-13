@@ -216,3 +216,74 @@ def test_a_narrowed_run_over_only_vendored_files_skips_mypy(monkeypatch):
     vendored = ["scripts/hooks/tests/test_land.py"]
     assert lint_all.python_sections(vendored, vendored) == "[ruff]"
     assert [name for name, _ in checks] == ["ruff"]
+
+
+# What Nightly run 49154646921 wrote to its artifact: pre-commit could not fetch a pinned
+# hook repo, so `actionlint` reported a failure no workflow edit could fix (issue #159).
+FETCH_403 = (
+    "[INFO] Initializing environment for https://github.com/alexandrec90/devkit.\n"
+    "An unexpected error has occurred: CalledProcessError: command: "
+    "('/usr/bin/git', 'fetch', 'origin', '--tags')\n"
+    "return code: 128\n"
+    "stderr:\n"
+    "    fatal: unable to access 'https://github.com/alexandrec90/devkit/': "
+    "The requested URL returned error: 403\n"
+)
+
+
+def _scripted_runs(monkeypatch, answers):
+    """`subprocess.run` answering each call with the next (returncode, stdout) pair;
+    returns the commands it was handed. Sleeps are recorded, not slept."""
+    calls, sleeps = [], []
+
+    def run(cmd, **_kw):
+        code, out = answers[len(calls)]
+        calls.append(cmd)
+        return SimpleNamespace(returncode=code, stdout=out, stderr="")
+
+    monkeypatch.setattr(lint_all.subprocess, "run", run)
+    monkeypatch.setattr(lint_all.time, "sleep", sleeps.append)
+    return calls, sleeps
+
+
+ACTIONLINT = [*lint_all.ACTIONLINT_CMD, ".github/workflows/nightly.yml"]
+
+
+def test_a_transient_hook_repo_fetch_failure_is_retried_not_reported(monkeypatch):
+    calls, sleeps = _scripted_runs(monkeypatch, [(3, FETCH_403), (0, "actionlint...Passed")])
+
+    assert lint_all.run_tool("actionlint", ACTIONLINT, "hint") == ""
+    assert len(calls) == 2
+    assert sleeps == [lint_all.FETCH_RETRY_DELAYS[0]]
+
+
+def test_a_fetch_failure_that_outlasts_every_retry_is_reported(monkeypatch):
+    attempts = len(lint_all.FETCH_RETRY_DELAYS) + 1
+    calls, sleeps = _scripted_runs(monkeypatch, [(3, FETCH_403)] * attempts)
+
+    section = lint_all.run_tool("actionlint", ACTIONLINT, "hint")
+
+    assert len(calls) == attempts
+    assert sleeps == list(lint_all.FETCH_RETRY_DELAYS)
+    assert section.startswith("# actionlint\n")
+    assert "returned error: 403" in section
+
+
+def test_a_real_finding_is_reported_without_a_retry(monkeypatch):
+    finding = "actionlint...Failed\nnightly.yml:3:1: unexpected key [syntax-check]\n"
+    calls, sleeps = _scripted_runs(monkeypatch, [(1, finding)])
+
+    assert "unexpected key" in lint_all.run_tool("actionlint", ACTIONLINT, "hint")
+    assert len(calls) == 1
+    assert sleeps == []
+
+
+def test_only_a_pre_commit_fetch_failure_counts_as_transient():
+    assert lint_all.hook_repo_fetch_failed(FETCH_403)
+    clone = FETCH_403.replace("'fetch', 'origin', '--tags'", "'clone', 'x'").replace(
+        "The requested URL returned error: 403", "Could not resolve host: github.com"
+    )
+    assert lint_all.hook_repo_fetch_failed(clone)
+    # A hook that itself fails, mentioning git, is a finding, not a network blip.
+    assert not lint_all.hook_repo_fetch_failed("actionlint...Failed\nfatal: unable to access")
+    assert not lint_all.hook_repo_fetch_failed("")

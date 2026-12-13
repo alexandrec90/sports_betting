@@ -26,6 +26,7 @@ import importlib.util
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -171,18 +172,43 @@ def _missing_module(cmd: list[str]) -> bool:
         return True
 
 
+# Seconds to wait before each retry of a pre-commit run that could not fetch a hook repo.
+# `pre-commit run <hook>` initialises *every* repo in the config, so one GitHub 403 or
+# DNS blip on any of them (Nightly run 49154646921: devkit, a public repo, answered 403)
+# failed `actionlint` with an artifact no source edit could fix (issue #159).
+FETCH_RETRY_DELAYS = (15, 60)
+
+# pre-commit's own crash while cloning or fetching a hook repo: never a hook's finding.
+_FETCH_FAILURE = re.compile(
+    r"An unexpected error has occurred: CalledProcessError: command: "
+    r"\('[^']*git(?:\.exe)?', '(?:fetch|clone)'"
+)
+
+
+def hook_repo_fetch_failed(output: str) -> bool:
+    """True when pre-commit failed fetching a hook repo, before any hook ran."""
+    return bool(_FETCH_FAILURE.search(output))
+
+
 def run_tool(name: str, cmd: list[str], fix_hint: str) -> str:
     """Run one linter; return its artifact section, or "" when it passed or was absent.
 
     A missing tool is NOT a failure. Writing "command not found" into the artifact
     would hand the agent something it cannot fix in the source tree, so it degrades
-    to a terminal note instead.
+    to a terminal note instead. A pre-commit run that could not fetch a hook repo is
+    retried after each of FETCH_RETRY_DELAYS, and reported only if it never gets past it.
     """
     if _missing_module(cmd):
         print(f"  {name}: not installed — skipped")
         return ""
     try:
         result = subprocess.run(cmd, cwd=REPO_ROOT, capture_output=True, text=True)
+        for delay in FETCH_RETRY_DELAYS:
+            if result.returncode == 0 or not hook_repo_fetch_failed(result.stdout + result.stderr):
+                break
+            print(f"  {name}: could not fetch a hook repo; retrying in {delay}s")
+            time.sleep(delay)
+            result = subprocess.run(cmd, cwd=REPO_ROOT, capture_output=True, text=True)
     except FileNotFoundError:
         print(f"  {name}: not installed — skipped")
         return ""

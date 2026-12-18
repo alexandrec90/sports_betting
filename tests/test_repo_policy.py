@@ -89,6 +89,33 @@ def test_every_local_composite_action_a_workflow_uses_exists():
     )
 
 
+def _workflow_step(workflow: str, name: str) -> str:
+    """The text of one named step, up to the next step or the end of its job."""
+    text = (ROOT / ".github" / "workflows" / workflow).read_text(encoding="utf-8")
+    match = re.search(
+        rf"^(\s*)- name: {re.escape(name)}\n(.*?)(?=^\1- |^\S|^  \S|\Z)",
+        text,
+        re.MULTILINE | re.DOTALL,
+    )
+    assert match, f"{workflow} has no step named {name!r} -- the E2E job moved"
+    return match.group(2)
+
+
+def test_e2e_sibling_clone_retries_with_a_bounded_attempt():
+    """One stalled connection to github.com must not turn the default branch red.
+
+    Run 50389062277 sat on git's own 300 s connect timeout in a single unretried clone
+    and failed the E2E job with nothing wrong in the code. The step retries, and bounds
+    each attempt so a stall costs minutes, not the whole budget.
+    """
+    step = _workflow_step("pr-gate.yml", "Clone the sibling data-lake checkout")
+    assert "data-lake.git" in step
+    assert re.search(r"for attempt in 1 2 3", step), "the clone is not retried"
+    assert re.search(r"timeout \d+ git clone", step), "an attempt is not time-bounded"
+    assert "rm -rf ../data-lake" in step, "a half-written clone would block the retry"
+    assert "exit 1" in step, "exhausting the retries must still fail the job"
+
+
 def test_agent_context_preserves_quebec_wagering_boundary():
     context = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
 

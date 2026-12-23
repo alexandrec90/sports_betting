@@ -99,6 +99,10 @@ def project_scope() -> converge.Scope:
 #: `*_file` settings that name a run report, not state: recomputed on demand, never carried.
 REPORT_FIELDS = frozenset({"model_scores_file"})
 
+#: `*_file` settings holding the operator's own data. A handoff travels through the shared
+#: store, which `.claude/rules/data-lake.md` says must never hold wagers.
+PRIVATE_FIELDS = frozenset({"bet_log_file"})
+
 
 def state_fields() -> tuple[str, ...]:
     """The `Settings` fields naming a state file the scheduler reads back on start.
@@ -106,16 +110,15 @@ def state_fields() -> tuple[str, ...]:
     Every `*_file` path: the two refresh logs, the provider quota ledger and the job health
     registry. Without them a new machine would re-spend a month's paid credits and report
     every job as never run. Run reports (`logs/archive-ops.json`, this artifact, and the
-    `REPORT_FIELDS` settings) are not state and do not travel.
+    `REPORT_FIELDS` settings) are not state and do not travel; nor do the `PRIVATE_FIELDS`.
     """
     from sports_betting.config import Settings
 
     fields = Settings.model_fields.items()
+    stays = REPORT_FIELDS | PRIVATE_FIELDS
     return tuple(
         sorted(
-            n
-            for n, f in fields
-            if f.annotation is Path and n.endswith("_file") and n not in REPORT_FIELDS
+            n for n, f in fields if f.annotation is Path and n.endswith("_file") and n not in stays
         )
     )
 

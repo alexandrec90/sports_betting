@@ -273,6 +273,29 @@ def test_report_fields_are_real_settings_that_do_not_travel():
     assert not handoff.REPORT_FIELDS & set(handoff.state_fields())
 
 
+def test_the_bet_journal_is_never_uploaded_by_a_handoff(tmp_path):
+    from sports_betting.config import Settings
+
+    assert handoff.PRIVATE_FIELDS <= Settings.model_fields.keys()
+    journal = tmp_path / "bet-log.json"
+    journal.write_text('{"bets": []}', encoding="utf-8")
+    settings = Settings(
+        _env_file=None,
+        bet_log_file=journal,
+        odds_refresh_file=tmp_path / "odds.json",
+        api_sports_refresh_file=tmp_path / "api-sports.json",
+        scheduler_health_file=tmp_path / "health.json",
+        provider_quota_file=tmp_path / "quotas.json",
+    )
+    (tmp_path / "quotas.json").write_text("{}", encoding="utf-8")
+    store = FakeStore()
+
+    uploaded = handoff.upload_state(store, handoff.checkout_from_settings(settings))
+
+    assert list(uploaded) == ["quotas.json"]
+    assert list(store.objects) == [f"{handoff.STATE_PREFIX}/quotas.json"]
+
+
 def test_settings_paths_are_read_against_the_checkout(tmp_path):
     elsewhere = tmp_path / "provider-quotas.json"
     settings = SimpleNamespace(

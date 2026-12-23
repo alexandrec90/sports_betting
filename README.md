@@ -144,6 +144,28 @@ uv run sports-betting collect --provider api-sports    # up to 90 requests, ~10 
 uv run sports-betting probe-api-sports                 # 3 requests: what the key can read
 ```
 
+### Bet journal and closing line value
+
+The overlay keeps nothing, so to learn whether your bets beat the market, record each one
+yourself after placing it. You type it in. Nothing is read from Mise-o-jeu+.
+
+```bash
+uv run sports-betting bet add Canadiens 2.15 --stake 10   # team backed, decimal odds taken
+uv run sports-betting bet add Canadiens 2.15 --vs Bruins  # when the team has two upcoming games
+uv run sports-betting bet add Arsenal 3.40 --draw         # the draw, naming either team
+uv run sports-betting bet report                          # every bet, its edge and its CLV
+uv run sports-betting bet settle 3 won                    # won, lost or void
+uv run sports-betting bet remove 3                        # a bet recorded by mistake
+```
+
+`add` matches the team to an upcoming archived fair line and keeps the fair probability at that
+moment. `report` compares your price with the game's **closing** fair line, the last snapshot
+before the start: `CLV = odds × closing probability − 1`. A positive average CLV over many bets
+is the earliest sign of a real edge, well before profit is. The collector runs every six hours,
+so the "close" can be a few hours older than the true one. Only moneylines (and the soccer draw)
+can be matched. The journal is `journal/bet-log.json` (`BET_LOG_FILE`): gitignored, never sent
+to the lake.
+
 ## Prediction models
 
 `sports_betting/models/` keeps several game-outcome models side by side. Each one is an

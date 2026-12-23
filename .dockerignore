@@ -24,6 +24,8 @@ logs
 artifacts
 reports
 data
+# The operator's personal bet journal: never baked into an image.
+journal
 
 node_modules
 frontend/dist

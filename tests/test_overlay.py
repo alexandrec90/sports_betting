@@ -29,6 +29,7 @@ from sports_betting.overlay.evaluate import (
     evaluate,
     names_team,
     same_game,
+    same_spelling,
     same_team,
 )
 from sports_betting.overlay.lines import (
@@ -436,6 +437,12 @@ def test_load_fair_lines_on_an_empty_archive_is_empty(tmp_path):
 )
 def test_same_team(left, right, expected):
     assert same_team(left, right) is expected
+
+
+def test_same_spelling_allows_accents_and_no_shortening():
+    assert same_spelling("Atletico Madrid", "Atlético Madrid")
+    assert not same_spelling("Tirana", "Dinamo Tirana")
+    assert not same_spelling("", "")
 
 
 def test_names_team_needs_more_than_a_shared_nickname():

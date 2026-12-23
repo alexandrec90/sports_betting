@@ -34,6 +34,11 @@ def names_team(left: str, right: str) -> bool:
     return bool(a and b) and (a <= b or b <= a)
 
 
+def same_spelling(left: str, right: str) -> bool:
+    """One name is the other, accents, case and articles aside: no shortening."""
+    return _tokens(left) == _tokens(right) != ()
+
+
 def same_team(left: str, right: str) -> bool:
     if names_team(left, right):
         return True
@@ -52,7 +57,7 @@ def same_game(left: FairLine, right: FairLine) -> bool:
     if left.source == right.source or left.sport != right.sport:
         return False
     sides = ((left.home, right.home), (left.away, right.away))
-    if left.start == right.start and any(_tokens(a) == _tokens(b) != () for a, b in sides):
+    if left.start == right.start and any(same_spelling(a, b) for a, b in sides):
         return True
     return (
         abs(left.start - right.start) <= MATCH_WINDOW

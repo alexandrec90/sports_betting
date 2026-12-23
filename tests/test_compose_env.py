@@ -36,6 +36,8 @@ HOST_ONLY = {
     "archive_s3_prefix",
     # Written by `evaluate-models` and the dashboard's Score models button, both on the host.
     "model_scores_file",
+    # The operator types bets in on the host (`sports-betting bet`).
+    "bet_log_file",
 }
 
 #: Pinned to in-container paths on purpose; the host defaults would be wrong there.

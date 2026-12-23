@@ -14,6 +14,15 @@ from pathlib import Path
 from sports_betting.archive import ArchiveSync, EventArchive, restore_sources, store_for
 from sports_betting.archive.recatalog import rebuild_catalogs
 from sports_betting.archive.sync import DEFAULT_MAX_OBJECT_BYTES
+from sports_betting.betlog import (
+    RESULTS,
+    BetLog,
+    BetLogError,
+    edge,
+    match_bet,
+    report_lines,
+    report_rows,
+)
 from sports_betting.config import Settings, get_settings
 from sports_betting.dashboard import StatusSources, build_status
 from sports_betting.dashboard.runner import ModelRunner
@@ -29,7 +38,7 @@ from sports_betting.models.evaluate import DEFAULT_WARMUP_DAYS, run_evaluation
 from sports_betting.overlay.coverage import DEFAULT_PATH as COVERAGE_PATH
 from sports_betting.overlay.coverage import CoverageTracker, coverage_lines, summarize
 from sports_betting.overlay.coverage import load as load_coverage
-from sports_betting.overlay.lines import load_fair_lines
+from sports_betting.overlay.lines import load_closing_line, load_fair_lines
 from sports_betting.overlay.server import DEFAULT_MIN_EDGE as OVERLAY_MIN_EDGE
 from sports_betting.overlay.server import DEFAULT_PORT as OVERLAY_PORT
 from sports_betting.overlay.server import HOST as OVERLAY_HOST
@@ -132,6 +141,27 @@ def _add_overlay_parsers(subparsers: argparse._SubParsersAction) -> None:
     probe.add_argument(
         "--date", type=date.fromisoformat, help="day to probe (default: tomorrow, UTC)"
     )
+    _add_bet_parsers(subparsers)
+
+
+def _add_bet_parsers(subparsers: argparse._SubParsersAction) -> None:
+    """`bet`: the operator's own journal of bets placed, typed in by hand."""
+    bet = subparsers.add_parser(
+        "bet", help="journal the bets you placed and measure their closing line value"
+    )
+    actions = bet.add_subparsers(dest="bet_action", required=True)
+    add = actions.add_parser("add", help="record a bet you just placed")
+    add.add_argument("team", help="the team you backed (with --draw: either team in the game)")
+    add.add_argument("odds", type=float, help="the decimal price you got, e.g. 2.15")
+    add.add_argument("--vs", help="the opponent, when the team has several upcoming games")
+    add.add_argument("--draw", action="store_true", help="you backed the draw")
+    add.add_argument("--stake", type=float, help="amount staked (optional)")
+    actions.add_parser("report", help="every bet with its edge at bet time and its CLV")
+    settle = actions.add_parser("settle", help="record a bet's result")
+    settle.add_argument("id", type=int)
+    settle.add_argument("result", choices=RESULTS)
+    remove = actions.add_parser("remove", help="delete a bet recorded by mistake")
+    remove.add_argument("id", type=int)
 
 
 def _add_bulk_parsers(subparsers: argparse._SubParsersAction) -> None:
@@ -464,7 +494,42 @@ _COMMANDS: dict[str, Callable[[argparse.Namespace, Path], int]] = {
     "ingest-events": _ingest_events,
     "overlay-coverage": lambda _args, _report_path: _overlay_coverage(),
     "probe-api-sports": lambda args, _report_path: _probe_api_sports(args),
+    "bet": lambda args, _report_path: _bet(args),
 }
+
+
+def _bet(args: argparse.Namespace) -> int:
+    """`bet add|report|settle|remove`. A mistake in the input is printed, not artifacted."""
+    settings = get_settings()
+    journal = BetLog(settings.bet_log_file)
+    try:
+        if args.bet_action == "add":
+            line, pick = match_bet(
+                load_fair_lines(settings.archive_root), args.team, vs=args.vs, draw=args.draw
+            )
+            bet = journal.add(line, pick, odds=args.odds, stake=args.stake)
+            source = "Pinnacle" if bet.sharp else f"{line.books} book(s)"
+            sys.stdout.write(
+                f"bet #{bet.id}: {bet.pick} @ {bet.odds:.2f} in {bet.away} at {bet.home}; "
+                f"fair {bet.fair_prob:.1%} ({source}), edge {edge(bet.odds, bet.fair_prob):+.1%}\n"
+            )
+        elif args.bet_action == "report":
+            rows = report_rows(
+                journal.load(),
+                lambda bet: load_closing_line(settings.archive_root, bet.external_id, bet.start),
+            )
+            sys.stdout.write("\n".join(report_lines(rows)) + "\n")
+        elif args.bet_action == "settle":
+            journal.settle(args.id, args.result)
+            sys.stdout.write(f"bet #{args.id}: {args.result}\n")
+        else:
+            journal.remove(args.id)
+            sys.stdout.write(f"bet #{args.id}: removed\n")
+    except BetLogError as error:
+        sys.stdout.write(f"bet {args.bet_action}: {error}\n")
+        return 2
+    sys.stdout.write(f"journal: {settings.bet_log_file}\n")
+    return 0
 
 
 def _overlay_coverage() -> int:

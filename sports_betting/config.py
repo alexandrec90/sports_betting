@@ -94,6 +94,9 @@ class Settings(BaseSettings):
     provider_quota_file: Path = Path("logs/provider-quotas.json")
     # Written by `evaluate-models`, read by the dashboard's model comparison.
     model_scores_file: Path = Path("logs/model-scores.json")
+    # The operator's own bet journal (`sports-betting bet`). Kept out of `logs/`, which is
+    # regenerated, and out of the lake, which must never hold wagers.
+    bet_log_file: Path = Path("journal/bet-log.json")
     bulk_request_interval_seconds: float = Field(default=1, ge=1)
     bulk_max_download_bytes: int = Field(default=2_000_000_000, ge=1_000_000)
     bulk_refresh_enabled: bool = False

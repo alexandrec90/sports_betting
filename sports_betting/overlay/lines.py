@@ -262,3 +262,37 @@ def load_fair_lines(archive_root: Path | str, *, now: datetime | None = None) ->
             if line is not None:
                 lines.append(line)
     return sorted(lines, key=lambda line: (line.start, line.external_id))
+
+
+def load_closing_line(
+    archive_root: Path | str, external_id: str, start: datetime
+) -> FairLine | None:
+    """The fair line from one event's last snapshot taken before it started, or None.
+
+    That last pre-start snapshot is the nearest this archive gets to the closing line. The
+    collector runs every six hours, so it can be several hours older than the true close.
+    """
+    start = _as_utc(start)
+    days = {(start + timedelta(days=offset)).date().isoformat() for offset in (-1, 0)}
+    newest: tuple[datetime, str, dict[str, Any]] | None = None
+    for source in SOURCES:
+        base = Path(archive_root) / DATASET / f"source={source}"
+        for path in sorted(base.glob("sport=*/event_date=*/odds.parquet")):
+            if path.parent.name.removeprefix("event_date=") not in days:
+                continue
+            for row in pq.read_table(path, columns=_COLUMNS).to_pylist():
+                if row["external_id"] != external_id:
+                    continue
+                observed = _as_utc(row["observed_at"])
+                if observed < start and (newest is None or observed > newest[0]):
+                    newest = (observed, source, row)
+    if newest is None:
+        return None
+    observed, source, row = newest
+    try:
+        payload = json.loads(row["payload_json"])
+    except (TypeError, ValueError):
+        return None
+    return SOURCES[source](
+        payload, sport=row["sport"], league=row["league_name"], observed_at=observed
+    )

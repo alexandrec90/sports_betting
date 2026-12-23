@@ -1,4 +1,5 @@
 import re
+import subprocess
 import tomllib
 from pathlib import Path
 
@@ -122,3 +123,23 @@ def test_agent_context_preserves_quebec_wagering_boundary():
     assert "Québec wagering boundary" in context
     assert "data/research application only" in context
     assert "Betfair's terms list Canada as a prohibited territory" in context
+
+
+def test_env_copies_are_ignored_and_the_example_is_not():
+    """A dated `.env` backup is a secret, and must not make the checkout read as dirty.
+
+    An untracked `.env.bak-20261210` made the scheduled reconcile hold the operator's
+    checkout ("needs-branch -- 1 uncommitted file(s) on main") four commits behind origin.
+    The acceptance check of the bet journal runs that checkout, so it was refused.
+    """
+    names = [".env", ".env.local", ".env.bak-20261210", ".env.old", ".env.example"]
+    done = subprocess.run(  # noqa: S603 - fixed arguments, no input
+        ["git", "check-ignore", "--no-index", *names],  # noqa: S607 - git from PATH on purpose
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.split() == names[:-1]

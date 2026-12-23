@@ -159,8 +159,10 @@ uv run sports-betting bet remove 3                        # a bet recorded by mi
 ```
 
 `add` matches the team to an upcoming archived fair line and keeps the fair probability at that
-moment. `report` compares your price with the game's **closing** fair line, the last snapshot
-before the start: `CLV = odds × closing probability − 1`. A positive average CLV over many bets
+moment. A soccer game priced by both odds sources is one game, and Pinnacle's line is the one
+used. `report` compares your price with the game's **closing** fair line, the last snapshot
+before the start: `CLV = odds × closing probability − 1`. Until the game starts it has no
+close, and the CLV shows `-`. A positive average CLV over many bets
 is the earliest sign of a real edge, well before profit is. The collector runs every six hours,
 so the "close" can be a few hours older than the true one. Only moneylines (and the soccer draw)
 can be matched. The journal is `journal/bet-log.json` (`BET_LOG_FILE`): gitignored, never sent

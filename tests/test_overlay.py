@@ -27,6 +27,8 @@ from sports_betting.overlay.evaluate import (
     SideVerdict,
     best_line,
     evaluate,
+    names_team,
+    same_game,
     same_team,
 )
 from sports_betting.overlay.lines import (
@@ -434,6 +436,41 @@ def test_load_fair_lines_on_an_empty_archive_is_empty(tmp_path):
 )
 def test_same_team(left, right, expected):
     assert same_team(left, right) is expected
+
+
+def test_names_team_needs_more_than_a_shared_nickname():
+    assert names_team("Brighton", "Brighton and Hove Albion")
+    assert names_team("Atletico Madrid", "Atlético Madrid")
+    assert not names_team("Leeds United", "Newcastle United")
+    assert not names_team("", "Newcastle United")
+
+
+@pytest.mark.parametrize(
+    ("home", "away", "hours", "external_id", "expected"),
+    [
+        ("Brighton", "Ipswich", 0, "football:7", True),
+        ("Brighton", "Ipswich", 2, "football:7", True),
+        ("Brighton", "Ipswich", 4, "football:7", False),
+        # One team under another name counts only at the very same kick-off.
+        ("Seagulls", "Ipswich Town", 0, "football:7", True),
+        ("Seagulls", "Ipswich Town", 1, "football:7", False),
+        # Nicknames alone, on both sides.
+        ("West Bromwich Albion", "Fleetwood Town", 0, "football:7", False),
+        # One source lists a game once.
+        ("Brighton", "Ipswich", 0, "def", False),
+    ],
+)
+def test_same_game_joins_two_sources_only(home, away, hours, external_id, expected):
+    def priced(home: str, away: str, start: datetime, external_id: str) -> FairLine:
+        return FairLine(
+            external_id, "Soccer", None, start, home, away, 0.4, 0.35, 1, START, draw_prob=0.25
+        )
+
+    left = priced("Brighton and Hove Albion", "Ipswich Town", START, "abc")
+    right = priced(home, away, START + timedelta(hours=hours), external_id)
+
+    assert (left.source, same_game(left, right)) == ("the-odds-api", expected)
+    assert same_game(right, left) is expected
 
 
 def offer(**overrides: Any) -> Offer:

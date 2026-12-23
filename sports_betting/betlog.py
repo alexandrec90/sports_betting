@@ -21,7 +21,7 @@ from pathlib import Path
 from statistics import fmean
 from typing import Any
 
-from sports_betting.overlay.evaluate import same_team
+from sports_betting.overlay.evaluate import names_team, same_game, same_team
 from sports_betting.overlay.lines import DRAW, FairLine
 
 RESULTS = ("won", "lost", "void")
@@ -80,22 +80,68 @@ def _label(line: FairLine) -> str:
     return f"{line.away} at {line.home}, {line.start.astimezone(UTC):%Y-%m-%d %H:%M} UTC"
 
 
+@dataclass(frozen=True)
+class _Match:
+    line: FairLine
+    #: The side `team` names; both when it fits them equally well ("United").
+    sides: tuple[str, ...]
+    #: How many of the typed names match by more than a shared nickname.
+    named: int
+
+
+def _match_line(line: FairLine, team: str, vs: str | None) -> _Match | None:
+    fits = {
+        side: names_team(team, side) + (vs is not None and names_team(vs, other))
+        for side, other in ((line.home, line.away), (line.away, line.home))
+        if same_team(team, side) and (vs is None or same_team(vs, other))
+    }
+    if not fits:
+        return None
+    named = max(fits.values())
+    return _Match(line, tuple(side for side, fit in fits.items() if fit == named), named)
+
+
+def _by_game(found: list[_Match]) -> list[list[_Match]]:
+    """The matches grouped so that two sources' lines for one game are one entry."""
+    games: list[list[_Match]] = []
+    for match in found:
+        for game in games:
+            if all(same_game(match.line, other.line) for other in game):
+                game.append(match)
+                break
+        else:
+            games.append([match])
+    return games
+
+
+def _only_game(found: list[_Match], team: str) -> list[_Match]:
+    """The one game that fits the typed names best, or an error listing those that tie."""
+    closest = max(match.named for match in found)
+    games = [game for game in _by_game(found) if any(match.named == closest for match in game)]
+    if len(games) > 1:
+        options = "\n".join(f"  {_label(game[0].line)}" for game in games)
+        raise BetLogError(f"{team!r} matches several games; add --vs OPPONENT:\n{options}")
+    return games[0]
+
+
+def _preference(match: _Match) -> tuple[bool, bool, float]:
+    """A clear side first, then as the overlay ranks lines: Pinnacle's, then the newest."""
+    return len(match.sides) > 1, not match.line.sharp, -match.line.observed_at.timestamp()
+
+
 def match_bet(
     lines: list[FairLine], team: str, *, vs: str | None = None, draw: bool = False
 ) -> tuple[FairLine, str]:
     """The upcoming game a bet is on, and the pick in the fair line's spelling.
 
     `team` names the side backed, or, with `draw`, either team in the game. `vs` names the
-    opponent, to choose between two games the team plays.
+    opponent, to choose between two games the team plays. A game matched by a team's name
+    beats one matched by a shared nickname, so "Manchester United" is not every United. A
+    game priced by two sources is one game, judged by the line the overlay would use.
     """
-    found = []
-    for line in lines:
-        for side, other in ((line.home, line.away), (line.away, line.home)):
-            if same_team(team, side) and (vs is None or same_team(vs, other)):
-                found.append((line, DRAW if draw else side))
-                break
+    found = [match for line in lines if (match := _match_line(line, team, vs)) is not None]
     if draw:
-        found = [(line, pick) for line, pick in found if line.draw_prob is not None]
+        found = [match for match in found if match.line.draw_prob is not None]
     if not found:
         what = "a three-way game" if draw else "an upcoming game"
         raise BetLogError(
@@ -103,10 +149,14 @@ def match_bet(
             + (f" against {vs!r}" if vs else "")
             + "; check the spelling, or that the odds collector covers this league"
         )
-    if len(found) > 1:
-        options = "\n".join(f"  {_label(line)}" for line, _ in found)
-        raise BetLogError(f"{team!r} matches several games; add --vs OPPONENT:\n{options}")
-    return found[0]
+    best = min(_only_game(found, team), key=_preference)
+    if draw:
+        return best.line, DRAW
+    if len(best.sides) > 1:
+        raise BetLogError(
+            f"{team!r} could be either side of {_label(best.line)}; type the full name"
+        )
+    return best.line, best.sides[0]
 
 
 class BetLog:
@@ -212,9 +262,10 @@ def report_rows(bets: list[Bet], closing: Callable[[Bet], FairLine | None]) -> l
         rows.append(
             BetRow(
                 bet=bet,
-                edge_at_bet=round(edge(bet.odds, bet.fair_prob), 4),
+                # Unrounded, so the report prints the edge `bet add` printed.
+                edge_at_bet=edge(bet.odds, bet.fair_prob),
                 closing_prob=round(probability, 4) if probability is not None else None,
-                clv=round(edge(bet.odds, probability), 4) if probability is not None else None,
+                clv=edge(bet.odds, probability) if probability is not None else None,
             )
         )
     return rows

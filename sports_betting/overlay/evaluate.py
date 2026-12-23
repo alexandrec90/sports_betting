@@ -28,13 +28,37 @@ def _tokens(name: str) -> tuple[str, ...]:
     return tuple(t for t in re.findall(r"[a-z0-9]+", ascii_name) if t not in _STOPWORDS)
 
 
+def names_team(left: str, right: str) -> bool:
+    """One name is the other, or a shortening of it: more than a shared last word."""
+    a, b = set(_tokens(left)), set(_tokens(right))
+    return bool(a and b) and (a <= b or b <= a)
+
+
 def same_team(left: str, right: str) -> bool:
-    a, b = _tokens(left), _tokens(right)
-    if not a or not b:
-        return False
-    if a == b or set(a) <= set(b) or set(b) <= set(a):
+    if names_team(left, right):
         return True
-    return a[-1] == b[-1] and len(a[-1]) >= _MIN_NICKNAME
+    a, b = _tokens(left), _tokens(right)
+    return bool(a and b) and a[-1] == b[-1] and len(a[-1]) >= _MIN_NICKNAME
+
+
+def same_game(left: FairLine, right: FairLine) -> bool:
+    """Two sources' lines for one game (The Odds API and API-Sports both price soccer).
+
+    Never true within one source, which lists a game once. A shared nickname on both sides
+    is not enough: Newcastle United v Hull City is not Leeds United v Manchester City. The
+    sources can also name one team differently (Athletic Bilbao, Athletic Club), so the
+    other team spelled the same at the same kick-off is enough.
+    """
+    if left.source == right.source or left.sport != right.sport:
+        return False
+    sides = ((left.home, right.home), (left.away, right.away))
+    if left.start == right.start and any(_tokens(a) == _tokens(b) != () for a, b in sides):
+        return True
+    return (
+        abs(left.start - right.start) <= MATCH_WINDOW
+        and all(same_team(a, b) for a, b in sides)
+        and any(names_team(a, b) for a, b in sides)
+    )
 
 
 @dataclass(frozen=True)

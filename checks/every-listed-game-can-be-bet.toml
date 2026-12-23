@@ -1,0 +1,36 @@
+request = """
+(Robo QA, failing sports_betting #183 and #185, the hand-typed bet journal.) `bet add TEAM
+ODDS [--vs OPPONENT]` records a bet on an upcoming archived game, and `--vs` settles an
+ambiguous team. A game the archive prices can be recorded once both teams are typed in full,
+or once the operator does what the refusal says to do.
+"""
+symptom = """
+On 2026-12-23, on the real odds archive, `bet add "Dinamo Tirana" 2.4 --vs Tirana` answered
+"could be either side of Tirana at Dinamo Tirana; type the full name". On 2026-12-20,
+Winnipeg Jets v Dallas Stars, playing twice that day, answered "matches several games; add
+--vs OPPONENT" with --vs already typed. Fiorentina U20 v Bologna U20 and Lecce U20 v Como U20
+did the same, listed with the senior teams' game. None of them could be recorded.
+"""
+asked = "2026-12-23"
+# The odds archive the journal is matched against is on this PC, beside its collector.
+on = "DESKTOP-900MT6F"
+# The project's own interpreter, for pyarrow; the script imports the code beside it.
+run = [
+  '"{home}\vs-code\sports_betting\.venv\Scripts\python.exe" "{checkout}\checks\bet_every_game.py" "{home}\vs-code\data-lake\data\archive"',
+]
+
+# Of the four games above, those found in the archive as it stood then.
+[measure.known_games]
+min = 4
+
+# Bets typed, both sides of every game two days ahead, at those moments and now.
+[measure.bets_tried]
+min = 200
+
+# Bets still refused after following the refusal's own advice.
+[measure.unrecordable]
+max = 0
+
+# Bets recorded on another game, or on the other team.
+[measure.misrecorded]
+max = 0

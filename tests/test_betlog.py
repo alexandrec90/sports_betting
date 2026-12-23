@@ -150,6 +150,50 @@ def test_match_bet_prefers_the_team_named_to_a_shared_nickname():
         match_bet([leeds_away], "United")
 
 
+def test_match_bet_tells_two_sides_apart_when_one_name_contains_the_other():
+    derby = soccer("Dinamo Tirana", "Tirana", "football:1")
+
+    assert match_bet([derby], "Dinamo Tirana") == (derby, "Dinamo Tirana")
+    assert match_bet([derby], "Tirana") == (derby, "Tirana")
+    assert match_bet([derby], "Dinamo Tirana", vs="Tirana") == (derby, "Dinamo Tirana")
+    assert match_bet([derby], "Tirana", vs="Dinamo Tirana") == (derby, "Tirana")
+
+
+def test_match_bet_chooses_between_two_games_of_the_same_teams_by_start():
+    early = line(start=START)
+    late = line(start=START + timedelta(hours=3, minutes=30), external_id="odds-2")
+    lines = [early, late]
+
+    with pytest.raises(BetLogError, match="several games") as raised:
+        match_bet(lines, "Canadiens", vs="Leafs")
+    # --vs is already typed, so the way out it names is the start it lists.
+    assert "--start" in str(raised.value)
+    assert "--vs" not in str(raised.value)
+    assert "2026-10-03 23:30 UTC" in str(raised.value)
+
+    assert match_bet(lines, "Canadiens", start="2026-10-03 23:30")[0] == late
+    assert match_bet(lines, "Leafs", vs="Canadiens", start="2026-10-03 20:00")[0] == early
+    with pytest.raises(BetLogError, match="several games"):
+        match_bet(lines, "Canadiens", start="2026-10-03")
+    with pytest.raises(BetLogError, match="none of them starts 2026-10-05") as raised:
+        match_bet(lines, "Canadiens", start="2026-10-05")
+    assert "2026-10-03 20:00 UTC" in str(raised.value)
+
+
+def test_match_bet_by_start_reaches_a_junior_game_and_keeps_pinnacles_line():
+    juniors = soccer("Lecce U20", "Como U20", "football:1")
+    seniors = [
+        soccer("Lecce", "Como", "abc", start=START + timedelta(days=4)),
+        soccer("Lecce", "Como", "football:2", start=START + timedelta(days=4), sharp=True),
+    ]
+
+    with pytest.raises(BetLogError, match="--start"):
+        match_bet([juniors, *seniors], "Lecce U20", vs="Como U20")
+    found = match_bet([juniors, *seniors], "Lecce U20", vs="Como U20", start="2026-10-03")
+    assert found == (juniors, "Lecce U20")
+    assert match_bet([juniors, *seniors], "Lecce", start="2026-10-07") == (seniors[1], "Lecce")
+
+
 def test_match_bet_explains_a_miss():
     with pytest.raises(BetLogError, match="no fair line for an upcoming game matching 'Jets'"):
         match_bet([line()], "Jets")
@@ -369,6 +413,27 @@ def test_bet_add_report_settle_and_remove_through_the_cli(settings, capsys):
 
     assert cli.main(["bet", "remove", "1"]) == 0
     assert json.loads(settings.bet_log_file.read_text(encoding="utf-8")) == {"bets": []}
+
+
+def test_bet_add_takes_the_start_the_refusal_lists(settings, capsys):
+    first = (datetime.now(UTC) + timedelta(days=1)).replace(second=0, microsecond=0)
+    second = first + timedelta(hours=22)
+    OddsArchive(settings.archive_root).write(
+        [
+            snapshot(odds_payload(1.8, 2.2, start=first), datetime.now(UTC)),
+            snapshot(odds_payload(1.9, 2.0, start=second) | {"id": "odds-2"}, datetime.now(UTC)),
+        ]
+    )
+    typed = ["bet", "add", "Canadiens", "2.0", "--vs", "Leafs"]
+
+    assert cli.main(typed) == 2
+    listed = f"{second:%Y-%m-%d %H:%M}"
+    out = capsys.readouterr().out
+    assert "--start" in out
+    assert listed in out
+    assert cli.main([*typed, "--start", listed]) == 0
+    [recorded] = json.loads(settings.bet_log_file.read_text(encoding="utf-8"))["bets"]
+    assert recorded["external_id"] == "odds-2"
 
 
 def test_bet_report_measures_a_started_game_against_its_close(settings, capsys):

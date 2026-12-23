@@ -152,6 +152,7 @@ yourself after placing it. You type it in. Nothing is read from Mise-o-jeu+.
 ```bash
 uv run sports-betting bet add Canadiens 2.15 --stake 10   # team backed, decimal odds taken
 uv run sports-betting bet add Canadiens 2.15 --vs Bruins  # when the team has two upcoming games
+uv run sports-betting bet add Jets 1.90 --vs Stars --start "2026-12-20 22:10"  # same teams twice: the UTC start as listed
 uv run sports-betting bet add Arsenal 3.40 --draw         # the draw, naming either team
 uv run sports-betting bet report                          # every bet, its edge and its CLV
 uv run sports-betting bet settle 3 won                    # won, lost or void

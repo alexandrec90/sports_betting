@@ -21,7 +21,7 @@ from pathlib import Path
 from statistics import fmean
 from typing import Any
 
-from sports_betting.overlay.evaluate import names_team, same_game, same_team
+from sports_betting.overlay.evaluate import names_team, same_game, same_spelling, same_team
 from sports_betting.overlay.lines import DRAW, FairLine
 
 RESULTS = ("won", "lost", "void")
@@ -90,15 +90,20 @@ class _Match:
 
 
 def _match_line(line: FairLine, team: str, vs: str | None) -> _Match | None:
+    # Per side: names matched by more than a nickname, then names spelled out whole, which is
+    # all that tells "Dinamo Tirana" from "Tirana" when they meet.
     fits = {
-        side: names_team(team, side) + (vs is not None and names_team(vs, other))
+        side: (
+            names_team(team, side) + (vs is not None and names_team(vs, other)),
+            same_spelling(team, side) + (vs is not None and same_spelling(vs, other)),
+        )
         for side, other in ((line.home, line.away), (line.away, line.home))
         if same_team(team, side) and (vs is None or same_team(vs, other))
     }
     if not fits:
         return None
-    named = max(fits.values())
-    return _Match(line, tuple(side for side, fit in fits.items() if fit == named), named)
+    best = max(fits.values())
+    return _Match(line, tuple(side for side, fit in fits.items() if fit == best), best[0])
 
 
 def _by_game(found: list[_Match]) -> list[list[_Match]]:
@@ -114,13 +119,36 @@ def _by_game(found: list[_Match]) -> list[list[_Match]]:
     return games
 
 
-def _only_game(found: list[_Match], team: str) -> list[_Match]:
+def _starts(line: FairLine, start: str) -> bool:
+    """`start` is the line's start as `_label` prints it, or only its date."""
+    printed = f"{line.start.astimezone(UTC):%Y-%m-%d %H:%M}"
+    return start in (printed, printed.split()[0])
+
+
+def _listed(games: list[list[_Match]]) -> str:
+    return "\n".join(f"  {_label(game[0].line)}" for game in games)
+
+
+def _only_game(found: list[_Match], team: str, vs: str | None, start: str | None) -> list[_Match]:
     """The one game that fits the typed names best, or an error listing those that tie."""
-    closest = max(match.named for match in found)
-    games = [game for game in _by_game(found) if any(match.named == closest for match in game)]
+    games = _by_game(found)
+    if start is not None:
+        # Before the names are ranked: a start picks a game its names alone rank second.
+        matched = games
+        games = [game for game in games if any(_starts(match.line, start) for match in game)]
+        if not games:
+            raise BetLogError(
+                f"{team!r} has upcoming games, but none of them starts {start} UTC:\n"
+                + _listed(matched)
+            )
+    closest = max(match.named for game in games for match in game)
+    games = [game for game in games if any(match.named == closest for match in game)]
     if len(games) > 1:
-        options = "\n".join(f"  {_label(game[0].line)}" for game in games)
-        raise BetLogError(f"{team!r} matches several games; add --vs OPPONENT:\n{options}")
+        opponent = "" if vs else "--vs OPPONENT, or "
+        raise BetLogError(
+            f"{team!r} matches several games; add {opponent}"
+            f'--start "YYYY-MM-DD HH:MM" as listed:\n{_listed(games)}'
+        )
     return games[0]
 
 
@@ -130,12 +158,18 @@ def _preference(match: _Match) -> tuple[bool, bool, float]:
 
 
 def match_bet(
-    lines: list[FairLine], team: str, *, vs: str | None = None, draw: bool = False
+    lines: list[FairLine],
+    team: str,
+    *,
+    vs: str | None = None,
+    draw: bool = False,
+    start: str | None = None,
 ) -> tuple[FairLine, str]:
     """The upcoming game a bet is on, and the pick in the fair line's spelling.
 
     `team` names the side backed, or, with `draw`, either team in the game. `vs` names the
-    opponent, to choose between two games the team plays. A game matched by a team's name
+    opponent, to choose between two games the team plays, and `start` the listed UTC start
+    (or its date), for two games between the same teams. A game matched by a team's name
     beats one matched by a shared nickname, so "Manchester United" is not every United. A
     game priced by two sources is one game, judged by the line the overlay would use.
     """
@@ -149,7 +183,7 @@ def match_bet(
             + (f" against {vs!r}" if vs else "")
             + "; check the spelling, or that the odds collector covers this league"
         )
-    best = min(_only_game(found, team), key=_preference)
+    best = min(_only_game(found, team, vs, start), key=_preference)
     if draw:
         return best.line, DRAW
     if len(best.sides) > 1:

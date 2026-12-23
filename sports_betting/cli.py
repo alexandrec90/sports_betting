@@ -154,6 +154,11 @@ def _add_bet_parsers(subparsers: argparse._SubParsersAction) -> None:
     add.add_argument("team", help="the team you backed (with --draw: either team in the game)")
     add.add_argument("odds", type=float, help="the decimal price you got, e.g. 2.15")
     add.add_argument("--vs", help="the opponent, when the team has several upcoming games")
+    add.add_argument(
+        "--start",
+        help='the UTC start as listed, "YYYY-MM-DD HH:MM" or the date, when the same teams '
+        "meet more than once",
+    )
     add.add_argument("--draw", action="store_true", help="you backed the draw")
     add.add_argument("--stake", type=float, help="amount staked (optional)")
     actions.add_parser("report", help="every bet with its edge at bet time and its CLV")
@@ -505,7 +510,11 @@ def _bet(args: argparse.Namespace) -> int:
     try:
         if args.bet_action == "add":
             line, pick = match_bet(
-                load_fair_lines(settings.archive_root), args.team, vs=args.vs, draw=args.draw
+                load_fair_lines(settings.archive_root),
+                args.team,
+                vs=args.vs,
+                draw=args.draw,
+                start=args.start,
             )
             bet = journal.add(line, pick, odds=args.odds, stake=args.stake)
             source = "Pinnacle" if bet.sharp else f"{line.books} book(s)"

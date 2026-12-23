@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 
@@ -58,7 +59,7 @@ def line(
 
 
 def bet(**changes) -> Bet:
-    values = {
+    values: dict[str, Any] = {
         "id": 1,
         "placed_at": NOW,
         "external_id": "odds-1",
@@ -279,7 +280,9 @@ def test_load_closing_line_takes_the_last_snapshot_before_the_start(tmp_path):
 @pytest.fixture
 def settings(tmp_path, monkeypatch) -> Settings:
     configured = Settings(
-        _env_file=None, archive_root=tmp_path / "archive", bet_log_file=tmp_path / "bets.json"
+        _env_file=None,  # type: ignore[call-arg]  # runtime-only init arg
+        archive_root=tmp_path / "archive",
+        bet_log_file=tmp_path / "bets.json",
     )
     monkeypatch.setattr(cli, "get_settings", lambda: configured)
     return configured

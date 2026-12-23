@@ -1,0 +1,39 @@
+request = """
+(Robo QA, failing sports_betting #183, "Add a hand-typed bet journal with closing line
+value".) `bet add TEAM ODDS [--vs OPPONENT]` matches the team to an upcoming archived fair
+line and records the bet, and `bet report` measures its CLV against the closing line, the
+last archived snapshot taken before the start. A game with no close yet is counted as
+having "no closing line yet (game not started or not archived)".
+"""
+symptom = """
+On 2026-12-23, on the real odds archive, `bet report` gave four bets on games 13 to 37
+hours from starting a CLV equal to their edge when placed, and said they "beat the close
+4 of 4". And a soccer game archived by both The Odds API and API-Sports could not be
+recorded at all: `Fiorentina --vs Bologna` answered "matches several games; add --vs
+OPPONENT", listing the one game twice.
+"""
+asked = "2026-12-23"
+# The odds archive the journal is matched against is on this PC, beside its collector.
+on = "DESKTOP-900MT6F"
+# The project's own interpreter, for pyarrow; the script imports the code beside it.
+run = [
+  '"{home}\vs-code\sports_betting\.venv\Scripts\python.exe" "{checkout}\checks\bet_journal.py" "{home}\vs-code\data-lake\data\archive"',
+]
+# A break in the football calendar leaves nothing archived twice to try.
+case = "cases"
+
+# The fewest of: finished games, games not started, and games archived twice in 14 days.
+[measure.cases]
+min = 1
+
+# Bets on a game that has not started and yet show a CLV.
+[measure.clv_before_start]
+max = 0
+
+# Bets on a finished, archived game that show none.
+[measure.finished_without_clv]
+max = 0
+
+# Bets on a twice-archived game, both teams typed in full, refused or put on the wrong side.
+[measure.misrecorded]
+max = 0

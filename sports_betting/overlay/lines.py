@@ -23,6 +23,8 @@ from sports_betting.archive.odds import DATASET
 
 _COLUMNS = ["external_id", "observed_at", "event_ts", "sport", "league_name", "payload_json"]
 SHARP_BOOK = "pinnacle"
+#: Opens the event id of every API-Sports line; The Odds API's ids are bare hashes.
+API_SPORTS_PREFIX = "football:"
 
 
 @dataclass(frozen=True)
@@ -41,6 +43,12 @@ class FairLine:
     draw_prob: float | None = None
     #: The line is Pinnacle's alone rather than an average of softer books.
     sharp: bool = False
+
+    @property
+    def source(self) -> str:
+        """The archive source the line came from, which its event id tells apart."""
+        prefixed = self.external_id.startswith(API_SPORTS_PREFIX)
+        return "api-sports" if prefixed else "the-odds-api"
 
 
 DRAW = "Draw"
@@ -197,7 +205,7 @@ def fair_line_from_api_sports(
         return None
     home_prob, away_prob, draw_prob, books, sharp = consensus
     return FairLine(
-        external_id=f"football:{details['id']}",
+        external_id=f"{API_SPORTS_PREFIX}{details['id']}",
         sport=sport,
         league=league,
         start=_timestamp(details["date"]),
@@ -265,14 +273,22 @@ def load_fair_lines(archive_root: Path | str, *, now: datetime | None = None) ->
 
 
 def load_closing_line(
-    archive_root: Path | str, external_id: str, start: datetime
+    archive_root: Path | str,
+    external_id: str,
+    start: datetime,
+    *,
+    now: datetime | None = None,
 ) -> FairLine | None:
     """The fair line from one event's last snapshot taken before it started, or None.
 
     That last pre-start snapshot is the nearest this archive gets to the closing line. The
     collector runs every six hours, so it can be several hours older than the true close.
+    An event still to start has no close: its newest snapshot is only the current line, and
+    often the very one a bet was recorded against.
     """
     start = _as_utc(start)
+    if start > (now or datetime.now(UTC)):
+        return None
     days = {(start + timedelta(days=offset)).date().isoformat() for offset in (-1, 0)}
     newest: tuple[datetime, str, dict[str, Any]] | None = None
     for source in SOURCES:

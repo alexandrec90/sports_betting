@@ -97,6 +97,59 @@ def test_match_bet_needs_vs_to_choose_between_two_games_of_one_team():
     assert match_bet([home, later], "Canadiens", vs="Bruins") == (later, "Montreal Canadiens")
 
 
+def soccer(home: str, away: str, external_id: str, **changes) -> FairLine:
+    values: dict[str, Any] = {"home_prob": 0.4, "draw_prob": 0.25, "sharp": False}
+    return line(home, away, external_id=external_id, **(values | changes))
+
+
+def test_match_bet_takes_a_game_priced_by_two_sources_as_one_and_prefers_pinnacle():
+    averaged = soccer("Atlético Madrid", "Elche CF", "abc")
+    pinnacle = soccer("Atletico Madrid", "Elche", "football:7", sharp=True)
+
+    for lines in ([averaged, pinnacle], [pinnacle, averaged]):
+        assert match_bet(lines, "Elche", vs="Atletico Madrid") == (pinnacle, "Elche")
+        assert match_bet(lines, "Elche") == (pinnacle, "Elche")
+        assert match_bet(lines, "Elche", draw=True) == (pinnacle, DRAW)
+
+
+def test_match_bet_joins_two_sources_that_name_one_team_differently():
+    lines = [
+        soccer("Athletic Bilbao", "Real Betis", "abc"),
+        soccer("Athletic Club", "Real Betis", "football:7", sharp=True),
+    ]
+
+    assert match_bet(lines, "Betis") == (lines[1], "Real Betis")
+    assert match_bet(lines, "Athletic Bilbao") == (lines[0], "Athletic Bilbao")
+
+
+def test_match_bet_keeps_two_different_games_of_two_sources_apart():
+    lines = [
+        soccer("Newcastle United", "Hull City", "abc"),
+        soccer("Leeds United", "Manchester City", "football:7"),
+    ]
+
+    with pytest.raises(BetLogError, match="several games"):
+        match_bet(lines, "United")
+    # One source lists a game once: a reserve side's game is another game.
+    reserves = [
+        soccer("Benfica", "Porto", "football:1"),
+        soccer("Benfica B", "Porto B", "football:2"),
+    ]
+    with pytest.raises(BetLogError, match="several games"):
+        match_bet(reserves, "Benfica")
+
+
+def test_match_bet_prefers_the_team_named_to_a_shared_nickname():
+    leeds_away = soccer("Manchester United", "Leeds United", "abc")
+    lines = [soccer("Dubai United", "Hatta", "football:7"), leeds_away]
+
+    assert match_bet(lines, "Manchester United") == (leeds_away, "Manchester United")
+    assert match_bet(lines, "Leeds United") == (leeds_away, "Leeds United")
+    assert match_bet(lines, "Leeds United", vs="Manchester United") == (leeds_away, "Leeds United")
+    with pytest.raises(BetLogError, match="either side of Leeds United at Manchester United"):
+        match_bet([leeds_away], "United")
+
+
 def test_match_bet_explains_a_miss():
     with pytest.raises(BetLogError, match="no fair line for an upcoming game matching 'Jets'"):
         match_bet([line()], "Jets")
@@ -272,6 +325,9 @@ def test_load_closing_line_takes_the_last_snapshot_before_the_start(tmp_path):
     assert closing.sharp
     assert load_closing_line(tmp_path, "missing", START) is None
     assert load_closing_line(tmp_path / "empty", "odds-1", START) is None
+    before = START - timedelta(minutes=1)
+    assert load_closing_line(tmp_path, "odds-1", START, now=before) is None
+    assert load_closing_line(tmp_path, "odds-1", START, now=START) == closing
 
 
 # --- the `bet` subcommand ------------------------------------------------------------
@@ -306,12 +362,24 @@ def test_bet_add_report_settle_and_remove_through_the_cli(settings, capsys):
     assert cli.main(["bet", "settle", "1", "won"]) == 0
     assert cli.main(["bet", "report"]) == 0
     out = capsys.readouterr().out
-    # The only snapshot so far predates the start, so it stands in as the close.
-    assert "average +10.0%, beat the close 1 of 1" in out
+    # The game has not started: the archived line is the current one, not the close.
+    assert "beat the close" not in out
+    assert "1 bet(s) with no closing line yet" in out
     assert "profit +5.00 on 5.00 staked" in out
 
     assert cli.main(["bet", "remove", "1"]) == 0
     assert json.loads(settings.bet_log_file.read_text(encoding="utf-8")) == {"bets": []}
+
+
+def test_bet_report_measures_a_started_game_against_its_close(settings, capsys):
+    start = datetime.now(UTC) - timedelta(hours=1)
+    OddsArchive(settings.archive_root).write(
+        [snapshot(odds_payload(1.6, 2.4, start=start), start - timedelta(hours=2))]
+    )
+    BetLog(settings.bet_log_file).add(line(start=start), "Montreal Canadiens", odds=2.0)
+
+    assert cli.main(["bet", "report"]) == 0
+    assert "average +20.0%, beat the close 1 of 1" in capsys.readouterr().out
 
 
 def test_bet_add_prints_a_miss_and_writes_nothing(settings, capsys):

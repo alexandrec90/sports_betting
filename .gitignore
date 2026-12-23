@@ -19,9 +19,11 @@ htmlcov/
 .benchmarks/
 
 # Secrets and local environment. `.env.example` IS committed; `.env` never is —
-# it carries this checkout's ports and credentials.
+# it carries this checkout's ports and credentials. Nor is any copy of it: a dated backup
+# is as secret, and untracked it makes the checkout read as holding work, so nothing syncs it.
 .env
-.env.local
+.env.*
+!.env.example
 *.pem
 *.key
 

@@ -1,0 +1,7 @@
+# The checkout on this PC was held behind origin by an untracked `.env.bak-20261210`, so it
+# cannot receive the .gitignore that stops it being held. Before a `run`, the after-merge
+# pass fast-forwards the checkout, which an untracked file does not stop. The command then
+# shows that the backup is ignored.
+when = "merged"
+on = "DESKTOP-900MT6F"
+run = "git check-ignore .env.bak-20261210"

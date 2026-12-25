@@ -5,6 +5,8 @@ extend-exclude = [".agents"]
 force-exclude = true
 
 [lint]
+# E711, E712, RUF100: from devkit's templates/core/ruff.toml.tmpl, which says why.
+unfixable = ["E711", "E712", "RUF100"]
 # Correctness and security only. `.claude/rules/engineering.md` is the policy: lint
 # catches the problems a reviewer reads past, and "anything a formatter can decide" is
 # off.
@@ -44,7 +46,8 @@ select = ["E", "F", "B", "ASYNC", "S", "RUF"]
 # file this repo is not allowed to edit (the `devkit-drift` gate enforces that, and it
 # compares against the pinned devkit rev, not a local checkout). Upstream dropped the
 # directive, so the rule can go off here without stranding a suppression.
-ignore = ["E101", "E401", "E501", "E701", "E702", "E703", "E731", "E741", "E742", "E743"]
+# RUF005: from devkit's templates/core/ruff.toml.tmpl, which says why.
+ignore = ["RUF005", "E101", "E401", "E501", "E701", "E702", "E703", "E731", "E741", "E742", "E743"]
 
 [lint.per-file-ignores]
 # A check's measure script (`checks/<id>.py`, `.claude/rules/local-e2e.md`) reads the

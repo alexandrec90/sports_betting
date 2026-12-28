@@ -5,7 +5,10 @@ description = "Sports bet automater and data collector"
 requires-python = ">=3.12"
 dependencies = [
   "sqlalchemy>=2.1.4",
-  "psycopg[binary]>=3.3.6",
+  # The bare name carries the floor: Dependabot never updates a package declared only with
+  # an extra (dependabot/dependabot-core#16431).
+  "psycopg>=3.3.6",
+  "psycopg[binary]",
   "httpx>=0.27",
   "apscheduler>=3.11,<4",
   "pyarrow>=26.0.0",

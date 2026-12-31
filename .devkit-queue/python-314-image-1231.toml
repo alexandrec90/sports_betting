@@ -1,0 +1,23 @@
+# The Dockerfile's base image moved from python:3.12-slim to python:3.14-slim. A container
+# keeps the interpreter its image was built with until the image is rebuilt.
+on = "every-machine"
+agent = """
+Rebuild sports_betting's collector image on Python 3.14. Work on this PC only, in the static
+sports_betting checkout, never a worktree.
+
+Run `docker ps -a --filter name=sports_betting-collector --format "{{.Names}} {{.Status}}"`.
+If there is no collector container, running or stopped, there is nothing to do: say so in
+the intent and stop. The same holds where Docker is not installed. A lone `db` container is
+a test database, not the stack.
+
+Otherwise note whether the collector is running, and bring the checkout to origin/main if it
+is behind and clean. Then:
+
+- If it is running, run `docker compose up -d --build collector`.
+- If it is stopped, run `docker compose up --no-start --build collector`, which recreates it
+  on the new image without starting it: somebody stopped it.
+
+Finished looks like `docker compose run --rm --no-deps collector python --version` printing
+Python 3.14, and the collector running only if it was running before. Delete no volume and
+do not recreate `db`.
+"""
